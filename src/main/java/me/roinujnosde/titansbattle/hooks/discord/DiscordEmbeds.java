@@ -198,13 +198,13 @@ public class DiscordEmbeds {
             case "MiniGlad-Nethpot": {
                 return "Quarta às 19:20";
             }
-            case "MiniGlad-SMP": {
+            case "MiniGlad-CPvP": {
                 return "Terça às 19:20";
             }
             case "MiniGlad-Maces": {
                 return "Segunda às 19:20";
             }
-            case "MiniGlad-Projeteis": {
+            case "MiniGlad-Machadinha": {
                 return "Quinta às 19:20";
             }
             case "MiniGlad-Dima": {
