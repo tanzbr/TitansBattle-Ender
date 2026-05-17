@@ -7,6 +7,7 @@ import me.roinujnosde.titansbattle.hooks.papi.PlaceholderHook;
 import me.roinujnosde.titansbattle.managers.CommandManager;
 import me.roinujnosde.titansbattle.managers.GameManager;
 import me.roinujnosde.titansbattle.managers.GroupManager;
+import me.roinujnosde.titansbattle.managers.ClanLockManager;
 import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Group;
 import me.roinujnosde.titansbattle.types.Kit;
@@ -207,6 +208,17 @@ public abstract class BaseGame {
         participants.add(warrior);
         groups.put(warrior, warrior.getGroup());
         lastCombatTime.put(warrior, System.currentTimeMillis());
+
+        // Record clan participation for clan-lock tracking (group mode only)
+        if (getConfig().isGroupMode()) {
+            Group joinedGroup = warrior.getGroup();
+            if (joinedGroup != null) {
+                ClanLockManager clm = plugin.getDatabaseManager().getClanLockManager();
+                if (clm != null) {
+                    clm.recordParticipation(warrior.getUniqueId(), joinedGroup.getId());
+                }
+            }
+        }
         setKit(warrior);
         healAndClearEffects(warrior);
         broadcastKey("player_joined", warrior.getName());
@@ -583,6 +595,20 @@ public abstract class BaseGame {
             plugin.getLogger().log(Level.WARNING, "Joining player {0} ({1}) is null",
                     new Object[] { warrior.getName(), warrior.getUniqueId() });
             return false;
+        }
+
+        // Clan-lock check (group mode only)
+        if (getConfig().isGroupMode()) {
+            Group currentGroup = warrior.getGroup();
+            if (currentGroup != null) {
+                ClanLockManager clm = plugin.getDatabaseManager().getClanLockManager();
+                if (clm != null && clm.isBlocked(warrior.getUniqueId(), currentGroup.getId())) {
+                    long hoursLeft = clm.getHoursRemaining(warrior.getUniqueId(), currentGroup.getId());
+                    String lastClan = clm.getLastClanId(warrior.getUniqueId());
+                    warrior.sendMessage(plugin.getLang("clan-lock-blocked", lastClan, hoursLeft));
+                    return false;
+                }
+            }
         }
 
         PlayerJoinGameEvent event = new PlayerJoinGameEvent(warrior, player, this);

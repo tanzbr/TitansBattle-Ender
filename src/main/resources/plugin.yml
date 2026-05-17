@@ -25,6 +25,7 @@ permissions:
       titansbattle.command-bypass: true
       titansbattle.kick: true
       titansbattle.setwinner: true
+      titansbattle.clearclanhistory: true
   titansbattle.player:
     description: "Gives access to player commands"
     default: false
@@ -76,3 +77,6 @@ permissions:
     default: false
   titansbattle.setwinner:
     default: false
+  titansbattle.clearclanhistory:
+    description: "Allows clearing a player's clan history (removes clan-switch lock)"
+    default: op

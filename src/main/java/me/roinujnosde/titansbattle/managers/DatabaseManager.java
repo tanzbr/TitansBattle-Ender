@@ -72,6 +72,8 @@ public class DatabaseManager {
     private final Map<UUID, Warrior> warriors = new HashMap<>();
     private final List<Winners> winners = new ArrayList<>();
 
+    private ClanLockManager clanLockManager;
+
     private enum CountType {
         KILLS, DEATHS, VICTORIES, DEFEATS
     }
@@ -131,6 +133,10 @@ public class DatabaseManager {
         } catch (SQLException ex) {
             plugin.debug("Error while creating the tables: " + ex.getMessage(), false);
         }
+
+        // Setup clan lock history table
+        clanLockManager = new ClanLockManager(plugin, this);
+        clanLockManager.setup();
     }
 
     private void start() throws SQLException {
@@ -149,11 +155,15 @@ public class DatabaseManager {
         }
     }
 
-    private Connection getConnection() throws SQLException {
+    Connection getConnection() throws SQLException {
         if (connection == null || connection.isClosed()) {
             start();
         }
         return connection;
+    }
+
+    public ClanLockManager getClanLockManager() {
+        return clanLockManager;
     }
 
     public void close() {
