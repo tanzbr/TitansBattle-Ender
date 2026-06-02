@@ -86,9 +86,26 @@ public class JoinGameListener extends TBListener {
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void inventoryCheck(PlayerJoinGameEvent event) {
-        if (event.getGame().getConfig().isUseKits() && Kit.inventoryHasItems(event.getPlayer())) {
+        Player player = event.getPlayer();
+        if (!event.getGame().getConfig().isUseKits()) {
+            return;
+        }
+        if (isEmptyInventoryCheckSkipped(player)) {
+            return;
+        }
+        if (Kit.inventoryHasItems(player)) {
             cancelWithMessage(event, "clear-your-inventory");
         }
+    }
+
+    private boolean isEmptyInventoryCheckSkipped(@NotNull Player player) {
+        String worldName = player.getWorld().getName();
+        for (String skippedWorld : plugin.getConfigManager().getSkipEmptyInventoryCheckWorlds()) {
+            if (worldName.equals(skippedWorld.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)

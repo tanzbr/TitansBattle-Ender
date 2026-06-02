@@ -81,6 +81,10 @@ blocked_commands_everyone:
   - "/f kick"
   - "/marry tp"
 
+#Worlds where players do not need to empty their inventory before joining an event.
+#The event kit still clears the inventory after the join.
+skip_empty_inventory_check_worlds: []
+
 #Send a webhook in game start, leave empty to disable
 discord_webhook_url: ""
 discord_bot_token: ""

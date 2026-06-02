@@ -133,6 +133,10 @@ public final class ConfigManager {
         return allowedCommands;
     }
 
+    public List<String> getSkipEmptyInventoryCheckWorlds() {
+        return config.getStringList("skip_empty_inventory_check_worlds");
+    }
+
     /**
      * Sets the commands allowed in battle
      *
