@@ -6,6 +6,7 @@ import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.TitansBattle;
 import me.roinujnosde.titansbattle.games.Game;
 import me.roinujnosde.titansbattle.managers.DatabaseManager;
+import me.roinujnosde.titansbattle.types.Event;
 import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Group;
 import me.roinujnosde.titansbattle.types.Warrior;
@@ -37,6 +38,7 @@ public class TBExpansion extends PlaceholderExpansion {
     private static final Pattern LAST_WINNER_GROUP_PATTERN;
     private static final Pattern LAST_WINNER_KILLER_PATTERN;
     private static final Pattern PREFIX_PATTERN;
+    private static final String[] GLADIADOR_STATUS_COLORS = {"<yellow>", "<aqua>", "<light_purple>"};
 
     private static final double WATCHROOM_RADIUS = 100.0;
 
@@ -76,6 +78,8 @@ public class TBExpansion extends PlaceholderExpansion {
                 "%titansbattle_game_groups_remaining%",
                 "%titansbattle_game_type%",
                 "%titansbattle_game_max_players%",
+                "%titansbattle_gladiador_next%",
+                "%titansbattle_gladiador_status%",
                 "%titansbattle_game_casualties_count%");
     }
 
@@ -149,18 +153,22 @@ public class TBExpansion extends PlaceholderExpansion {
                     return "&c&lMINIGLAD ➜ &eDima";
                 case "MiniGlad-DimaSMP":
                     return "&c&lMINIGLAD ➜ &eDimaSMP";
+                case "MiniGlad-Bullet":
+                    return "&c&lMINIGLAD ➜ &eBullet";
                 case "MiniGlad-Machadinha":
                     return "&c&lMINIGLAD ➜ &eMachadinha";
                 case "MiniGlad-CPvP":
                     return "&c&lMINIGLAD ➜ &eCrystal PvP";
                 case "Gladiador-Nethpot":
                     return "&4&lGLADIADOR ➜ &eNethpot";
+                case "Gladiador-Bullet":
+                    return "&4&lGLADIADOR ➜ &eBullet";
                 case "Gladiador-SMP":
                     return "&4&lGLADIADOR ➜ &eSMP";
                 case "Gladiador-CPvP":
                     return "&4&lGLADIADOR ➜ &eCrystal PvP";
                 default:
-                    return "Nenhum";
+                    return "&b" + gameName;
             }
         }
 
@@ -227,6 +235,10 @@ public class TBExpansion extends PlaceholderExpansion {
             }
             case "game_max_players":
                 return currentGame.map(game -> valueOf(game.getConfig().getMaximumPlayers())).orElse("0");
+            case "gladiador_next":
+                return getGladiadorNext(currentGame);
+            case "gladiador_status":
+                return currentGame.isPresent() ? getGladiadorStatus(System.currentTimeMillis()) : "";
             case "game_casualties_count":
                 return currentGame.map(game -> valueOf(game.getCasualties().size())).orElse("0");
         }
@@ -386,6 +398,50 @@ public class TBExpansion extends PlaceholderExpansion {
             }
         }
         return false;
+    }
+
+    @NotNull
+    private String getGladiadorNext(@NotNull Optional<Game> currentGame) {
+        if (currentGame.isPresent()) {
+            return "<gray>" + currentGame.get().getParticipants().size() + " jogadores";
+        }
+
+        OptionalLong nextDelay = plugin.getConfigManager().getEvents().stream()
+                .filter(this::isScheduledEvent)
+                .mapToLong(Event::getDelay)
+                .filter(delay -> delay >= 0)
+                .min();
+
+        return nextDelay.isPresent() ? "<gray>Próximo em " + formatDuration(nextDelay.getAsLong()) : "";
+    }
+
+    static String getGladiadorStatus(long currentTimeMillis) {
+        int colorIndex = (int) Math.floorMod(currentTimeMillis / 1000L, GLADIADOR_STATUS_COLORS.length);
+        return GLADIADOR_STATUS_COLORS[colorIndex] + "ᴇᴍ ᴀɴᴅᴀᴍᴇɴᴛᴏ";
+    }
+
+    private boolean isScheduledEvent(@NotNull Event event) {
+        String gameName = event.getGameName();
+        return gameName != null && !gameName.trim().isEmpty();
+    }
+
+    @NotNull
+    private String formatDuration(long millis) {
+        long totalSeconds = Math.max(0, millis / 1000);
+        long hours = totalSeconds / 3600;
+        long minutes = (totalSeconds % 3600) / 60;
+        long seconds = totalSeconds % 60;
+
+        List<String> parts = new ArrayList<>();
+        if (hours > 0) {
+            parts.add(hours + "h");
+        }
+        if (minutes > 0) {
+            parts.add(minutes + "m");
+        }
+        parts.add(seconds + "s");
+
+        return String.join(" ", parts);
     }
 
     @NotNull

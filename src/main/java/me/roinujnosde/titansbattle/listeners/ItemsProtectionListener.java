@@ -1,6 +1,7 @@
 package me.roinujnosde.titansbattle.listeners;
 
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.games.FreeForAllGame;
 import me.roinujnosde.titansbattle.types.Kit;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -11,6 +12,8 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.CraftingInventory;
@@ -42,6 +45,22 @@ public class ItemsProtectionListener extends TBListener {
             if (game != null && game.isLobby()) {
                 event.setCancelled(true);
             }
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void on(PlayerInteractEvent event) {
+        ItemStack item = event.getItem();
+        if (item != null && item.getType() == Material.ENDER_PEARL && isDeathmatchCageActiveFor(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void on(PlayerItemConsumeEvent event) {
+        ItemStack item = event.getItem();
+        if (item != null && item.getType() == Material.CHORUS_FRUIT && isDeathmatchCageActiveFor(event.getPlayer())) {
+            event.setCancelled(true);
         }
     }
 
@@ -80,6 +99,11 @@ public class ItemsProtectionListener extends TBListener {
                 item.setAmount(0); // needed for some Minecraft versions
             }
         }
+    }
+
+    private boolean isDeathmatchCageActiveFor(@NotNull Player player) {
+        me.roinujnosde.titansbattle.BaseGame game = plugin.getBaseGameFrom(player);
+        return game instanceof FreeForAllGame && ((FreeForAllGame) game).isDeathmatchCageActive();
     }
 
     @EventHandler(ignoreCancelled = true)

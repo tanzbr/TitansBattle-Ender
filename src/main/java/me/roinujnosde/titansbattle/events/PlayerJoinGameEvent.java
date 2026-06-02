@@ -43,11 +43,18 @@ public class PlayerJoinGameEvent extends Event implements Cancellable {
     private final Warrior warrior;
     private final Player player;
     private final BaseGame game;
+    private final boolean lateJoin;
 
     public PlayerJoinGameEvent(@NotNull Warrior warrior, @NotNull Player player, @NotNull BaseGame game) {
+        this(warrior, player, game, false);
+    }
+
+    public PlayerJoinGameEvent(@NotNull Warrior warrior, @NotNull Player player, @NotNull BaseGame game,
+                               boolean lateJoin) {
         this.warrior = warrior;
         this.player = player;
         this.game = game;
+        this.lateJoin = lateJoin;
     }
     
     /**
@@ -74,7 +81,11 @@ public class PlayerJoinGameEvent extends Event implements Cancellable {
     public Player getPlayer() {
         return player;
     }
-    
+
+    public boolean isLateJoin() {
+        return lateJoin;
+    }
+
     @Override
     public HandlerList getHandlers() {
         return HANDLERS;

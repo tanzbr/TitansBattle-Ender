@@ -20,10 +20,12 @@ permissions:
       titansbattle.reload: true
       titansbattle.cancel: true
       titansbattle.start: true
+      titansbattle.deathmatch: true
       titansbattle.setdestination: true
       titansbattle.setinventory: true
       titansbattle.command-bypass: true
       titansbattle.kick: true
+      titansbattle.addplayer: true
       titansbattle.setwinner: true
       titansbattle.clearclanhistory: true
   titansbattle.player:
@@ -61,9 +63,15 @@ permissions:
     default: false
   titansbattle.start:
     default: false
+  titansbattle.deathmatch:
+    default: false
+    description: Allows forcing deathmatch in a running FreeForAll game
   titansbattle.kick:
     default: false
     description: Allows kicking players from games
+  titansbattle.addplayer:
+    default: false
+    description: Allows adding players to an already started FreeForAll game
   titansbattle.setdestination:
     default: false
   titansbattle.command-bypass:

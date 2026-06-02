@@ -101,11 +101,7 @@ public abstract class BaseGame {
         gameLogger = new GameLogger(getConfig().getName(), plugin);
         gameLogger.logLine("▶️ Lobby iniciado, aguardando jogadores...");
 
-        // Control holograms for npcs
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh on glad_iniciando");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh on iniciangoagora");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off eventoagora");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off eventonenhum");
+        runGlobalEventCommands(plugin.getConfigManager().getCommandsOnEventStart());
 
         // Execute on_start commands if configured
         List<String> commandsOnStart = getConfig().getCommandsOnStart();
@@ -146,14 +142,7 @@ public abstract class BaseGame {
         }
         placedBlocks.clear();
         clearArenaItems();
-        // Control holograms for npcs
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off glad_iniciando");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off iniciangoagora");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh on eventonenhum");
-
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off glad_camarote");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "npc sel 438");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "npc despawn");
+        runGlobalEventCommands(plugin.getConfigManager().getCommandsOnEventFinish());
 
         teleportAll(getConfig().getExit());
         endKillTheKiller(false);
@@ -199,7 +188,7 @@ public abstract class BaseGame {
             plugin.debug(String.format("onJoin() -> player %s %s == null", warrior.getName(), warrior.getUniqueId()));
             return;
         }
-        if (!teleport(warrior, getConfig().getLobby())) {
+        if (!teleport(warrior, getLobbyJoinDestination())) {
             plugin.debug(String.format("Player %s is dead: %s", player, player.isDead()), false);
             player.sendMessage(getLang("teleport.error"));
             return;
@@ -285,6 +274,13 @@ public abstract class BaseGame {
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     public boolean isLobby() {
         return lobby;
+    }
+
+    public boolean forceStartBattle() {
+        if (!lobby || lobbyTask == null) {
+            return false;
+        }
+        return lobbyTask.processEnd();
     }
 
     public void addDamageDealt(Warrior warrior, double damage) {
@@ -590,6 +586,10 @@ public abstract class BaseGame {
 
     @SuppressWarnings({ "BooleanMethodIsAlwaysInverted" })
     protected boolean canJoin(@NotNull Warrior warrior) {
+        return canJoin(warrior, false);
+    }
+
+    protected boolean canJoin(@NotNull Warrior warrior, boolean lateJoin) {
         Player player = warrior.toOnlinePlayer();
         if (player == null) {
             plugin.getLogger().log(Level.WARNING, "Joining player {0} ({1}) is null",
@@ -611,7 +611,7 @@ public abstract class BaseGame {
             }
         }
 
-        PlayerJoinGameEvent event = new PlayerJoinGameEvent(warrior, player, this);
+        PlayerJoinGameEvent event = new PlayerJoinGameEvent(warrior, player, this, lateJoin);
         Bukkit.getPluginManager().callEvent(event);
         plugin.debug("cancel: " + event.isCancelled());
 
@@ -656,6 +656,10 @@ public abstract class BaseGame {
     }
 
     protected abstract void processRemainingPlayers(@NotNull Warrior warrior);
+
+    protected @Nullable Location getLobbyJoinDestination() {
+        return getConfig().getLobby();
+    }
 
     protected void setKit(@NotNull Warrior warrior) {
         Player player = warrior.toOnlinePlayer();
@@ -725,6 +729,12 @@ public abstract class BaseGame {
 
     protected void runCommandsAfterBattle(@NotNull Collection<Warrior> warriors) {
         runCommands(warriors, getConfig().getCommandsAfterBattle());
+    }
+
+    private void runGlobalEventCommands(@NotNull Collection<String> commands) {
+        for (String command : commands) {
+            CommandManager.dispatchCommand(Bukkit.getConsoleSender(), command);
+        }
     }
 
     protected void runCommands(@NotNull Collection<Warrior> warriors, @Nullable Collection<String> commands) {
@@ -881,16 +891,19 @@ public abstract class BaseGame {
             }
         }
 
-        public void processEnd() {
+        public boolean processEnd() {
+            boolean started = false;
             if (canStartBattle()) {
                 lobby = false;
                 onLobbyEnd();
                 addTask(new GameExpirationTask().runTaskLater(plugin, getConfig().getExpirationTime() * 20));
+                started = true;
             } else {
                 finish(true);
             }
             this.cancel();
             lobbyTask = null;
+            return started;
         }
     }
 

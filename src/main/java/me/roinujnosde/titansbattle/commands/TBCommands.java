@@ -34,6 +34,7 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.text.MessageFormat;
@@ -61,6 +62,66 @@ public class TBCommands extends BaseCommand {
     // Spectator tracking
     private static final Set<UUID> SPECTATORS = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final ConcurrentHashMap<UUID, Integer> SPECTATOR_TASKS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<UUID, Location> PENDING_SPECTATOR_RESPAWNS = new ConcurrentHashMap<>();
+
+    public static void savePendingSpectatorRespawnLocation(@NotNull UUID uuid, @NotNull Location location) {
+        PENDING_SPECTATOR_RESPAWNS.put(uuid, location.clone());
+    }
+
+    public static @Nullable Location getPendingSpectatorRespawnLocation(@NotNull UUID uuid) {
+        Location location = PENDING_SPECTATOR_RESPAWNS.get(uuid);
+        return location != null ? location.clone() : null;
+    }
+
+    public static @Nullable Location consumePendingSpectatorRespawnLocation(@NotNull UUID uuid) {
+        Location location = PENDING_SPECTATOR_RESPAWNS.remove(uuid);
+        return location != null ? location.clone() : null;
+    }
+
+    public static void clearPendingSpectatorRespawnLocation(@NotNull UUID uuid) {
+        PENDING_SPECTATOR_RESPAWNS.remove(uuid);
+    }
+
+    public static void enterSpectator(@NotNull TitansBattle plugin, @NotNull Player player,
+            @NotNull Location location) {
+        player.teleport(location);
+        player.setGameMode(GameMode.SPECTATOR);
+        player.setAllowFlight(true);
+        player.setFlying(true);
+        player.getInventory().clear();
+        SoundUtils.playSound(SoundUtils.Type.WATCH, plugin.getConfig(), player);
+
+        UUID uuid = player.getUniqueId();
+        clearPendingSpectatorRespawnLocation(uuid);
+        SPECTATORS.add(uuid);
+        cancelSpectatorTask(uuid);
+        int taskId = new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!SPECTATORS.contains(uuid) || !player.isOnline() || player.getGameMode() != GameMode.SPECTATOR) {
+                    this.cancel();
+                    SPECTATOR_TASKS.remove(uuid);
+                    return;
+                }
+                MessageUtils.sendActionBar(player, "§cPara sair, use /gladiador sair");
+            }
+        }.runTaskTimer(plugin, 0L, 20L).getTaskId();
+        SPECTATOR_TASKS.put(uuid, taskId);
+    }
+
+    public static void stopSpectating(@NotNull Player player) {
+        UUID uuid = player.getUniqueId();
+        SPECTATORS.remove(uuid);
+        clearPendingSpectatorRespawnLocation(uuid);
+        cancelSpectatorTask(uuid);
+    }
+
+    private static void cancelSpectatorTask(@NotNull UUID uuid) {
+        Integer taskId = SPECTATOR_TASKS.remove(uuid);
+        if (taskId != null) {
+            Bukkit.getScheduler().cancelTask(taskId);
+        }
+    }
 
     @Subcommand("%start|start")
     @CommandPermission("titansbattle.start")
@@ -73,6 +134,63 @@ public class TBCommands extends BaseCommand {
             return;
         }
         gameManager.start(game);
+    }
+
+    @Subcommand("%forcestart|force-start")
+    @CommandPermission("titansbattle.start")
+    @Description("{@@command.description.force-start}")
+    public void forceStart(CommandSender sender) {
+        java.util.Optional<Game> currentGame = gameManager.getCurrentGame();
+        if (!currentGame.isPresent()) {
+            sender.sendMessage(plugin.getLang("not-starting-or-started"));
+            return;
+        }
+
+        Game game = currentGame.get();
+        if (!game.isLobby()) {
+            sender.sendMessage(plugin.getLang("force-start-not-in-lobby", game));
+            return;
+        }
+
+        if (game.forceStartBattle()) {
+            sender.sendMessage(plugin.getLang("force-start-success", game));
+        } else {
+            sender.sendMessage(plugin.getLang("force-start-failed", game));
+        }
+    }
+
+    @Subcommand("%forcedeathmatch|force-deathmatch")
+    @CommandPermission("titansbattle.deathmatch")
+    @Description("{@@command.description.force-deathmatch}")
+    public void forceDeathmatch(CommandSender sender) {
+        java.util.Optional<Game> currentGame = gameManager.getCurrentGame();
+        if (!currentGame.isPresent()) {
+            sender.sendMessage(plugin.getLang("not-starting-or-started"));
+            return;
+        }
+
+        Game current = currentGame.get();
+        if (!(current instanceof FreeForAllGame)) {
+            sender.sendMessage(plugin.getLang("force-deathmatch-not-supported", current));
+            return;
+        }
+
+        FreeForAllGame game = (FreeForAllGame) current;
+        if (game.isDeathmatchStarted()) {
+            sender.sendMessage(plugin.getLang("force-deathmatch-already-started", game));
+            return;
+        }
+
+        if (!game.isBattle()) {
+            sender.sendMessage(plugin.getLang("force-deathmatch-not-in-battle", game));
+            return;
+        }
+
+        if (game.forceDeathmatch()) {
+            sender.sendMessage(plugin.getLang("force-deathmatch-success", game));
+        } else {
+            sender.sendMessage(plugin.getLang("force-deathmatch-failed", game));
+        }
     }
 
     @Subcommand("%setwinner|setwinner")
@@ -141,6 +259,41 @@ public class TBCommands extends BaseCommand {
         }
     }
 
+    @Subcommand("%addplayer|add-player|addplayer")
+    @CommandPermission("titansbattle.addplayer")
+    @CommandCompletion("@players")
+    @Description("{@@command.description.addplayer}")
+    public void addPlayer(CommandSender sender, OnlinePlayer target) {
+        java.util.Optional<Game> optGame = gameManager.getCurrentGame();
+        if (!optGame.isPresent()) {
+            sender.sendMessage(plugin.getLang("not-starting-or-started"));
+            return;
+        }
+
+        Game currentGame = optGame.get();
+        if (currentGame.isLobby()) {
+            sender.sendMessage(plugin.getLang("late_join_lobby"));
+            return;
+        }
+
+        if (!(currentGame instanceof FreeForAllGame)) {
+            sender.sendMessage(plugin.getLang("late_join_not_supported"));
+            return;
+        }
+
+        FreeForAllGame game = (FreeForAllGame) currentGame;
+        Warrior warrior = databaseManager.getWarrior(target.getPlayer());
+        String playerName = warrior.getName();
+
+        if (game.addLateParticipant(warrior)) {
+            String broadcastMsg = MessageFormat.format(plugin.getLang("player_late_added"), playerName, sender.getName());
+            Bukkit.broadcastMessage(broadcastMsg);
+            target.getPlayer().sendMessage(plugin.getLang("player_late_added_by_staff"));
+        } else {
+            sender.sendMessage(MessageFormat.format(plugin.getLang("cannot_add_player_late"), playerName));
+        }
+    }
+
     @Subcommand("%cancel|cancel")
     @CommandPermission("titansbattle.cancel")
     @Conditions("happening")
@@ -177,11 +330,7 @@ public class TBCommands extends BaseCommand {
     public void leave(Player sender) {
         UUID uuid = sender.getUniqueId();
         if (SPECTATORS.contains(uuid)) {
-            SPECTATORS.remove(uuid);
-            Integer taskId = SPECTATOR_TASKS.remove(uuid);
-            if (taskId != null) {
-                Bukkit.getScheduler().cancelTask(taskId);
-            }
+            stopSpectating(sender);
             // Teleport to spawn or general exit
             Location exit = plugin.getConfigManager().getGeneralExit();
             if (exit == null) {
@@ -258,35 +407,7 @@ public class TBCommands extends BaseCommand {
             currentBaseGame.onLeave(plugin.getDatabaseManager().getWarrior(sender));
         }
 
-        Location watchroom = config.getWatchroom();
-        sender.teleport(watchroom);
-
-        // Make user in spectator mode and clear inventory
-        sender.setGameMode(GameMode.SPECTATOR);
-        sender.setAllowFlight(true);
-        sender.setFlying(true);
-        sender.getInventory().clear();
-        SoundUtils.playSound(SoundUtils.Type.WATCH, plugin.getConfig(), sender);
-
-        // Add to spectators and start actionbar
-        UUID uuid = sender.getUniqueId();
-        SPECTATORS.add(uuid);
-        Integer oldTask = SPECTATOR_TASKS.remove(uuid);
-        if (oldTask != null) {
-            Bukkit.getScheduler().cancelTask(oldTask);
-        }
-        int taskId = new BukkitRunnable() {
-            @Override
-            public void run() {
-                if (!SPECTATORS.contains(uuid) || !sender.isOnline() || sender.getGameMode() != GameMode.SPECTATOR) {
-                    this.cancel();
-                    SPECTATOR_TASKS.remove(uuid);
-                    return;
-                }
-                MessageUtils.sendActionBar(sender, "§cPara sair, use /gladiador sair");
-            }
-        }.runTaskTimer(plugin, 0L, 20L).getTaskId();
-        SPECTATOR_TASKS.put(uuid, taskId);
+        enterSpectator(plugin, sender, config.getWatchroom());
 
         // Send list of current spectators
         String list = SPECTATORS.stream()

@@ -1,6 +1,7 @@
 package me.roinujnosde.titansbattle.games;
 
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.commands.TBCommands;
 import me.roinujnosde.titansbattle.events.GroupWinEvent;
 import me.roinujnosde.titansbattle.events.PlayerWinEvent;
 import me.roinujnosde.titansbattle.hooks.discord.DiscordAnnounces;
@@ -9,12 +10,16 @@ import me.roinujnosde.titansbattle.types.*;
 import me.roinujnosde.titansbattle.utils.Helper;
 import me.roinujnosde.titansbattle.utils.SoundUtils;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
 import org.bukkit.ChatColor;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -31,9 +36,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
@@ -62,9 +69,14 @@ public class FreeForAllGame extends Game {
     private final Map<UUID, ItemStack[]> savedInventories = new HashMap<>();
     private final Map<UUID, ItemStack[]> savedArmor = new HashMap<>();
     private final Map<UUID, Integer> savedKillsBackup = new HashMap<>();
+    private final Map<UUID, Location> spectatorRespawnLocations = new HashMap<>();
 
     private @Nullable BossBar deathmatchBossBar;
     private final Map<Warrior, Integer> earlyKillsCount = new HashMap<>();
+    private final Set<Location> lobbyCageBlocks = new HashSet<>();
+    private final Set<Location> deathmatchCageBlocks = new HashSet<>();
+    private @Nullable Location lobbyCageSpawn;
+    private @Nullable Location deathmatchCageSpawn;
 
     private static class EliminationRecord {
         final Group group;
@@ -83,16 +95,53 @@ public class FreeForAllGame extends Game {
     }
 
     @Override
+    public void start() {
+        super.start();
+        if (lobby && getConfig().isCageEnabled()) {
+            createLobbyCage();
+        }
+    }
+
+    @Override
     public void onDeath(@NotNull Warrior victim, @Nullable Warrior killer) {
         // Save inventory before processing death
         saveInventoryAsync(victim);
         saveKillCount(victim);
+        Player victimPlayer = victim.toOnlinePlayer();
+        if (!isLobby() && victimPlayer != null) {
+            saveSpectatorRespawnLocation(victim, victimPlayer.getLocation());
+        }
 
         if (!deathmatchStarted && killer != null) {
             earlyKillsCount.put(killer, earlyKillsCount.getOrDefault(killer, 0) + 1);
         }
 
         super.onDeath(victim, killer);
+    }
+
+    public void saveSpectatorRespawnLocation(@NotNull Warrior warrior, @NotNull Location location) {
+        spectatorRespawnLocations.put(warrior.getUniqueId(), location.clone());
+        TBCommands.savePendingSpectatorRespawnLocation(warrior.getUniqueId(), location);
+    }
+
+    public @Nullable Location getSpectatorRespawnLocation(@NotNull Warrior warrior) {
+        Location location = spectatorRespawnLocations.get(warrior.getUniqueId());
+        return location != null ? location.clone() : null;
+    }
+
+    public @Nullable Location consumeSpectatorRespawnLocation(@NotNull Warrior warrior) {
+        TBCommands.clearPendingSpectatorRespawnLocation(warrior.getUniqueId());
+        return spectatorRespawnLocations.remove(warrior.getUniqueId());
+    }
+
+    public void enterDeathSpectator(@NotNull Warrior warrior) {
+        Player player = warrior.toOnlinePlayer();
+        Location location = consumeSpectatorRespawnLocation(warrior);
+        if (player == null || location == null) {
+            return;
+        }
+        casualtiesWatching.add(warrior);
+        TBCommands.enterSpectator(plugin, player, location);
     }
 
     private void saveInventoryAsync(@NotNull Warrior warrior) {
@@ -143,6 +192,10 @@ public class FreeForAllGame extends Game {
             return false;
         }
 
+        TBCommands.stopSpectating(player);
+        spectatorRespawnLocations.remove(uuid);
+        TBCommands.clearPendingSpectatorRespawnLocation(uuid);
+
         // Remove from casualties and casualtiesWatching
         casualties.remove(warrior);
         casualtiesWatching.remove(warrior);
@@ -156,6 +209,7 @@ public class FreeForAllGame extends Game {
         if (!groups.containsKey(warrior)) {
             groups.put(warrior, warrior.getGroup());
         }
+        removeEliminationRecordForGroup(getGroup(warrior));
 
         // Restore kills
         Integer savedKills = savedKillsBackup.get(uuid);
@@ -205,6 +259,70 @@ public class FreeForAllGame extends Game {
         return savedInventories.containsKey(warrior.getUniqueId());
     }
 
+    public boolean isDeathmatchStarted() {
+        return deathmatchStarted;
+    }
+
+    public boolean isDeathmatchCageActive() {
+        return deathmatchStarted && deathmatchCageSpawn != null;
+    }
+
+    public boolean forceDeathmatch() {
+        if (cancelled || deathmatchStarted || !battle) {
+            return false;
+        }
+
+        cancelDeathmatchTask();
+        startDeathmatch();
+        return deathmatchStarted;
+    }
+
+    public boolean addLateParticipant(@NotNull Warrior warrior) {
+        if (lobby || !canJoin(warrior, true)) {
+            return false;
+        }
+
+        Player player = warrior.toOnlinePlayer();
+        if (player == null) {
+            return false;
+        }
+
+        Location destination = getLateJoinDestination();
+        if (destination == null || !teleport(warrior, destination)) {
+            player.sendMessage(getLang("teleport.error"));
+            return false;
+        }
+
+        casualties.remove(warrior);
+        casualtiesWatching.remove(warrior);
+        if (!participants.contains(warrior)) {
+            participants.add(warrior);
+        }
+        groups.put(warrior, warrior.getGroup());
+        removeEliminationRecordForGroup(getGroup(warrior));
+        lastCombatTime.put(warrior, System.currentTimeMillis());
+
+        setKit(warrior);
+        healAndClearEffects(warrior);
+        SoundUtils.playSound(SoundUtils.Type.JOIN_GAME, plugin.getConfig(), player);
+        player.setGameMode(GameMode.SURVIVAL);
+        player.setAllowFlight(false);
+        player.setFlying(false);
+        player.sendMessage(getLang("objective"));
+
+        if (deathmatchStarted) {
+            applyDeathmatchEffects(Collections.singletonList(warrior));
+            if (deathmatchBossBar != null) {
+                deathmatchBossBar.addPlayer(player);
+            }
+        }
+
+        if (gameLogger != null) {
+            gameLogger.logLine("[+] " + warrior.getName() + " entrou no evento por comando da staff.");
+        }
+        return true;
+    }
+
     @Override
     public boolean isInBattle(@NotNull Warrior warrior) {
         return battle && participants.contains(warrior);
@@ -213,6 +331,19 @@ public class FreeForAllGame extends Game {
     @Override
     public @NotNull Collection<Warrior> getCurrentFighters() {
         return participants;
+    }
+
+    @Override
+    protected @Nullable Location getLobbyJoinDestination() {
+        if (getConfig().isCageEnabled()) {
+            if (lobbyCageSpawn == null) {
+                createLobbyCage();
+            }
+            if (lobbyCageSpawn != null) {
+                return lobbyCageSpawn;
+            }
+        }
+        return super.getLobbyJoinDestination();
     }
 
     @Override
@@ -229,7 +360,7 @@ public class FreeForAllGame extends Game {
                 killer = findKiller();
                 getGroupParticipants().keySet().stream().findAny().ifPresent(g -> {
                     winnerGroup = g;
-                    getParticipants().stream().filter(p -> g.isMember(p.getUniqueId())).forEach(winners::add);
+                    getParticipants().stream().filter(p -> sameEventGroup(g, p)).forEach(winners::add);
                 });
                 finish(false);
             }
@@ -248,22 +379,39 @@ public class FreeForAllGame extends Game {
             if (group != null) {
                 // Count remaining alive members in this group after this warrior is removed
                 long remainingMembers = getParticipants().stream()
-                        .filter(p -> group.isMember(p.getUniqueId()) && !p.equals(warrior))
+                        .filter(p -> sameEventGroup(group, p) && !p.equals(warrior))
                         .count();
 
                 // If no members left, this group is being eliminated
                 if (remainingMembers == 0) {
                     List<Warrior> allGroupMembers = getCasualties().stream()
-                            .filter(p -> group.isMember(p.getUniqueId()))
+                            .filter(p -> sameEventGroup(group, p))
                             .collect(Collectors.toList());
                     allGroupMembers.add(warrior); // Include the current dying warrior
-                    eliminationOrder.add(new EliminationRecord(group, allGroupMembers));
+                    recordElimination(group, allGroupMembers);
                 }
             }
         } else {
             // In individual mode, each warrior elimination is tracked individually
             eliminationOrder.add(new EliminationRecord(null, Collections.singletonList(warrior)));
         }
+    }
+
+    private boolean sameEventGroup(@Nullable Group group, @NotNull Warrior warrior) {
+        return group != null && group.equals(getGroup(warrior));
+    }
+
+    private void recordElimination(@Nullable Group group, @NotNull List<Warrior> members) {
+        removeEliminationRecordForGroup(group);
+        List<Warrior> uniqueMembers = members.stream().distinct().collect(Collectors.toList());
+        eliminationOrder.add(new EliminationRecord(group, uniqueMembers));
+    }
+
+    private void removeEliminationRecordForGroup(@Nullable Group group) {
+        if (group == null) {
+            return;
+        }
+        eliminationOrder.removeIf(record -> group.equals(record.group));
     }
 
     @Override
@@ -278,9 +426,207 @@ public class FreeForAllGame extends Game {
 
         DiscordAnnounces.announceStarted(getConfig().getName(), clans, players);
 
+        if (getConfig().isCageEnabled() && lobbyCageSpawn != null) {
+            processLobbyCageEnd();
+            return;
+        }
+
         teleportToArena(getParticipants());
+        startPreparationAndDeathmatchSchedule();
+    }
+
+    private void processLobbyCageEnd() {
+        if (getConfig().isRandomKitsEnabled()) {
+            runRandomKitSelection(this::releaseLobbyCageAndStartPreparation);
+            return;
+        }
+        releaseLobbyCageAndStartPreparation();
+    }
+
+    private void releaseLobbyCageAndStartPreparation() {
+        clearCage(lobbyCageBlocks);
+        lobbyCageSpawn = null;
+        startPreparationAndDeathmatchSchedule();
+    }
+
+    private void startPreparationAndDeathmatchSchedule() {
         startPreparation();
         scheduleDeathmatch();
+    }
+
+    private void runRandomKitSelection(@NotNull Runnable afterSelection) {
+        Map<String, Kit> kits = getConfig().getRandomKits();
+        if (kits.isEmpty()) {
+            plugin.getLogger().warning(String.format("Game %s has random_kits.enabled but no random kits configured.",
+                    getConfig().getName()));
+            broadcastKey("random_kit_not_configured");
+            afterSelection.run();
+            return;
+        }
+
+        List<Map.Entry<String, Kit>> entries = new ArrayList<>(kits.entrySet());
+        int animationTicks = Math.max(0, getConfig().getRandomKitsAnimationSeconds()) * 20;
+        if (animationTicks <= 0) {
+            Map.Entry<String, Kit> selected = randomKit(entries);
+            applyRandomKit(selected.getValue());
+            broadcastKey("random_kit_selected", selected.getKey());
+            afterSelection.run();
+            return;
+        }
+
+        BukkitTask task = new BukkitRunnable() {
+            private int elapsedTicks;
+            private Map.Entry<String, Kit> selected = randomKit(entries);
+
+            @Override
+            public void run() {
+                if (cancelled) {
+                    cancel();
+                    return;
+                }
+                if (elapsedTicks >= animationTicks) {
+                    applyRandomKit(selected.getValue());
+                    broadcastKey("random_kit_selected", selected.getKey());
+                    cancel();
+                    afterSelection.run();
+                    return;
+                }
+                selected = randomKit(entries);
+                showRandomKitTitle(selected.getKey());
+                elapsedTicks += 5;
+            }
+        }.runTaskTimer(plugin, 0L, 5L);
+        addTask(task);
+    }
+
+    private @NotNull Map.Entry<String, Kit> randomKit(@NotNull List<Map.Entry<String, Kit>> entries) {
+        return entries.get(ThreadLocalRandom.current().nextInt(entries.size()));
+    }
+
+    private void showRandomKitTitle(@NotNull String kitName) {
+        String title = getLang("random_kit_rolling_title");
+        String subtitle = getLang("random_kit_rolling_subtitle", kitName);
+        getPlayerParticipantsStream().forEach(player -> player.sendTitle(title, subtitle, 0, 10, 0));
+    }
+
+    private void applyRandomKit(@NotNull Kit kit) {
+        for (Warrior warrior : getCurrentFighters()) {
+            Player player = warrior.toOnlinePlayer();
+            if (player == null) {
+                continue;
+            }
+            Kit.clearInventory(player);
+            kit.set(player);
+        }
+    }
+
+    private void createLobbyCage() {
+        lobbyCageSpawn = createCage(lobbyCageBlocks, getConfig().getCageSize());
+    }
+
+    private @Nullable Location createCage(@NotNull Set<Location> cageBlocks, int configuredSize) {
+        clearCage(cageBlocks);
+
+        World world = getCageWorld();
+        if (world == null) {
+            plugin.getLogger().warning(String.format("Could not create cage for game %s: no world source configured.",
+                    getConfig().getName()));
+            return null;
+        }
+
+        int size = Math.max(3, configuredSize);
+        int height = Math.max(3, getConfig().getCageHeight());
+        int centerX = getConfig().getCageCenterX();
+        int centerZ = getConfig().getCageCenterZ();
+        int minX = centerX - (size / 2);
+        int minZ = centerZ - (size / 2);
+        int maxX = minX + size - 1;
+        int maxZ = minZ + size - 1;
+        int floorY = findCageFloorY(world, minX, maxX, minZ, maxZ, height);
+        int ceilingY = floorY + height - 1;
+
+        Material floorMaterial = getCageMaterial(getConfig().getCageFloorMaterial(), "floor");
+        Material wallMaterial = getCageMaterial(getConfig().getCageWallMaterial(), "wall");
+        Material ceilingMaterial = getCageMaterial(getConfig().getCageCeilingMaterial(), "ceiling");
+
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                boolean edge = x == minX || x == maxX || z == minZ || z == maxZ;
+                for (int y = floorY; y <= ceilingY; y++) {
+                    Material material = null;
+                    if (y == floorY) {
+                        material = floorMaterial;
+                    } else if (y == ceilingY) {
+                        material = ceilingMaterial;
+                    } else if (edge) {
+                        material = wallMaterial;
+                    }
+
+                    if (material == null) {
+                        continue;
+                    }
+
+                    Block block = world.getBlockAt(x, y, z);
+                    if (!isAir(block.getType())) {
+                        continue;
+                    }
+                    block.setType(material);
+                    cageBlocks.add(block.getLocation());
+                }
+            }
+        }
+
+        return new Location(world, centerX + 0.5, floorY + 1, centerZ + 0.5);
+    }
+
+    private int findCageFloorY(@NotNull World world, int minX, int maxX, int minZ, int maxZ, int height) {
+        int highest = world.getMinHeight();
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                highest = Math.max(highest, world.getHighestBlockYAt(x, z));
+            }
+        }
+
+        int floorY = highest + Math.max(0, getConfig().getCageYOffset());
+        int maxFloorY = world.getMaxHeight() - height;
+        if (floorY > maxFloorY) {
+            floorY = maxFloorY;
+        }
+        return Math.max(world.getMinHeight(), floorY);
+    }
+
+    private @Nullable World getCageWorld() {
+        Location source = getConfig().getBorderCenter();
+        if (source == null) {
+            source = getConfig().getLobby();
+        }
+        if (source == null && !getConfig().getArenaEntrances().isEmpty()) {
+            source = getConfig().getArenaEntrances().values().iterator().next();
+        }
+        return source != null ? source.getWorld() : null;
+    }
+
+    private @NotNull Material getCageMaterial(@Nullable String configuredMaterial, @NotNull String part) {
+        Material material = configuredMaterial != null ? Material.matchMaterial(configuredMaterial) : null;
+        if (material == null || !material.isBlock()) {
+            plugin.getLogger().warning(String.format("Invalid cage %s material '%s' in game %s. Using GLASS.",
+                    part, configuredMaterial, getConfig().getName()));
+            return Material.GLASS;
+        }
+        return material;
+    }
+
+    private boolean isAir(@NotNull Material material) {
+        return material == Material.AIR || material.name().endsWith("_AIR");
+    }
+
+    private void clearCage(@NotNull Set<Location> cageBlocks) {
+        for (Location location : cageBlocks) {
+            if (location.getWorld() != null) {
+                location.getBlock().setType(Material.AIR);
+            }
+        }
+        cageBlocks.clear();
     }
 
     private void determinePodiumFromEliminations() {
@@ -303,7 +649,7 @@ public class FreeForAllGame extends Game {
     protected void processWinners(boolean awardAllPrizes) {
         String gameName = getConfig().getName();
         Winners today = databaseManager.getTodaysWinners();
-        if (getConfig().isUseKits()) {
+        if (getConfig().isUseKits() || getConfig().isRandomKitsEnabled()) {
             winners.forEach(Kit::clearInventory);
             if (secondPlaceWinners != null) {
                 secondPlaceWinners.forEach(Kit::clearInventory);
@@ -316,7 +662,7 @@ public class FreeForAllGame extends Game {
             Bukkit.getPluginManager().callEvent(new GroupWinEvent(winnerGroup));
             winnerGroup.getData().increaseVictories(gameName);
             today.setWinnerGroup(gameName, winnerGroup.getName());
-            getCasualties().stream().filter(p -> winnerGroup.isMember(p.getUniqueId())).forEach(winners::add);
+            getCasualties().stream().filter(p -> sameEventGroup(winnerGroup, p)).forEach(winners::add);
         }
 
         SoundUtils.playSound(VICTORY, plugin.getConfig(), winners, secondPlaceWinners, thirdPlaceWinners);
@@ -439,7 +785,7 @@ public class FreeForAllGame extends Game {
                 for (Group g : allGroups) {
                     if (g.equals(winnerGroup) || g.equals(secondPlaceGroup) || g.equals(thirdPlaceGroup))
                         continue;
-                    List<Warrior> groupWarriors = getParticipants().stream().filter(w -> g.isMember(w.getUniqueId()))
+                    List<Warrior> groupWarriors = getParticipants().stream().filter(w -> sameEventGroup(g, w))
                             .collect(Collectors.toList());
                     int gTotalKills = getGroupKills(g, groupWarriors);
                     int gEarlyKills = getGroupEarlyKills(g, groupWarriors);
@@ -563,7 +909,7 @@ public class FreeForAllGame extends Game {
         if (getConfig().isGroupMode()) {
             winnerGroup = getGroup(warrior);
             if (winnerGroup != null) {
-                winners = getParticipants().stream().filter(p -> winnerGroup.isMember(p.getUniqueId()))
+                winners = getParticipants().stream().filter(p -> sameEventGroup(winnerGroup, p))
                         .collect(Collectors.toList());
             } else {
                 winners.add(warrior);
@@ -603,7 +949,7 @@ public class FreeForAllGame extends Game {
             return 0;
         }
         return killsCount.entrySet().stream()
-                .filter(entry -> winnerGroup.isMember(entry.getKey().getUniqueId()))
+                .filter(entry -> sameEventGroup(winnerGroup, entry.getKey()))
                 .mapToInt(Map.Entry::getValue)
                 .sum();
     }
@@ -613,7 +959,7 @@ public class FreeForAllGame extends Game {
             return 0;
         }
         // Count participants who are members of the winnerGroup
-        return (int) getParticipants().stream().filter(p -> winnerGroup.isMember(p.getUniqueId())).count();
+        return (int) getParticipants().stream().filter(p -> sameEventGroup(winnerGroup, p)).count();
     }
 
     private long getEventDurationMinutes() {
@@ -654,7 +1000,7 @@ public class FreeForAllGame extends Game {
             return 0;
         }
         return earlyKillsCount.entrySet().stream()
-                .filter(entry -> group.isMember(entry.getKey().getUniqueId()))
+                .filter(entry -> sameEventGroup(group, entry.getKey()))
                 .mapToInt(Map.Entry::getValue)
                 .sum();
     }
@@ -664,7 +1010,7 @@ public class FreeForAllGame extends Game {
             return 0;
         }
         return killsCount.entrySet().stream()
-                .filter(entry -> group.isMember(entry.getKey().getUniqueId()))
+                .filter(entry -> sameEventGroup(group, entry.getKey()))
                 .mapToInt(Map.Entry::getValue)
                 .sum();
     }
@@ -675,9 +1021,17 @@ public class FreeForAllGame extends Game {
         savedInventories.clear();
         savedArmor.clear();
         savedKillsBackup.clear();
+        spectatorRespawnLocations.clear();
         cancelDeathmatchTask();
         clearDeathmatchEffects();
+        clearCage(lobbyCageBlocks);
+        clearCage(deathmatchCageBlocks);
+        lobbyCageSpawn = null;
+        deathmatchCageSpawn = null;
         deathmatchStarted = false;
+        if (getConfig().isRandomKitsEnabled()) {
+            getPlayerParticipantsStream().forEach(Kit::clearInventory);
+        }
 
         if (deathmatchBossBar != null) {
             deathmatchBossBar.removeAll();
@@ -694,9 +1048,17 @@ public class FreeForAllGame extends Game {
         savedInventories.clear();
         savedArmor.clear();
         savedKillsBackup.clear();
+        spectatorRespawnLocations.clear();
         cancelDeathmatchTask();
         clearDeathmatchEffects();
+        clearCage(lobbyCageBlocks);
+        clearCage(deathmatchCageBlocks);
+        lobbyCageSpawn = null;
+        deathmatchCageSpawn = null;
         deathmatchStarted = false;
+        if (getConfig().isRandomKitsEnabled()) {
+            getPlayerParticipantsStream().forEach(Kit::clearInventory);
+        }
 
         if (deathmatchBossBar != null) {
             deathmatchBossBar.removeAll();
@@ -745,6 +1107,36 @@ public class FreeForAllGame extends Game {
             }
         }
         broadcastKey("deathmatch_started", title != null ? title : "&c&lDEATHMATCH INICIOU!");
+
+        if (getConfig().isDeathmatchCageEnabled()) {
+            startDeathmatchCagePreparation(targets);
+        }
+    }
+
+    private void startDeathmatchCagePreparation(@NotNull List<Warrior> targets) {
+        deathmatchCageSpawn = createCage(deathmatchCageBlocks, getConfig().getDeathmatchCageSize());
+        if (deathmatchCageSpawn == null) {
+            return;
+        }
+
+        teleport(targets, deathmatchCageSpawn);
+        battle = false;
+
+        int preparationSeconds = Math.max(0, getConfig().getDeathmatchPreparationTime());
+        if (preparationSeconds <= 0) {
+            releaseDeathmatchCage();
+            return;
+        }
+
+        addTask(new CountdownTitleTask(targets, preparationSeconds).runTaskTimer(plugin, 0L, 20L));
+        addTask(Bukkit.getScheduler().runTaskLater(plugin, this::releaseDeathmatchCage, preparationSeconds * 20L));
+    }
+
+    private void releaseDeathmatchCage() {
+        if (!cancelled && deathmatchStarted) {
+            battle = true;
+            broadcastKey("deathmatch_cage_released");
+        }
     }
 
     private void applyDeathmatchEffects(@NotNull Collection<Warrior> warriors) {
@@ -781,6 +1173,9 @@ public class FreeForAllGame extends Game {
 
     private @Nullable Location getReaddDestination() {
         if (deathmatchStarted) {
+            if (deathmatchCageSpawn != null) {
+                return deathmatchCageSpawn;
+            }
             Location entrance = getRandomDeathmatchEntrance();
             if (entrance != null) {
                 return entrance;
@@ -797,6 +1192,25 @@ public class FreeForAllGame extends Game {
             return entrances.values().iterator().next();
         }
         return null;
+    }
+
+    private @Nullable Location getLateJoinDestination() {
+        if (deathmatchStarted) {
+            if (deathmatchCageSpawn != null) {
+                return deathmatchCageSpawn;
+            }
+            Location deathmatchEntrance = getRandomDeathmatchEntrance();
+            if (deathmatchEntrance != null) {
+                return deathmatchEntrance;
+            }
+        }
+
+        Map<Integer, Location> entrances = getConfig().getArenaEntrances();
+        if (!entrances.isEmpty()) {
+            List<Location> locations = new ArrayList<>(entrances.values());
+            return locations.get(ThreadLocalRandom.current().nextInt(locations.size()));
+        }
+        return getConfig().getBorderCenter();
     }
 
     private @Nullable Location getRandomDeathmatchEntrance() {

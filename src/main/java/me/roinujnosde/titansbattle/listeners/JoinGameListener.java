@@ -27,7 +27,7 @@ public class JoinGameListener extends TBListener {
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void gameHappening(PlayerJoinGameEvent event) {
         BaseGame game = event.getGame();
-        if (!game.isLobby()) {
+        if (!game.isLobby() && !event.isLateJoin()) {
             cancelWithMessage(event, "game_is_happening");
         }
     }

@@ -59,6 +59,10 @@ public class BlockUpdateListener extends TBListener {
             return;
         }
 
+        if (!game.getConfig().isDropBrokenBlocks()) {
+            event.setDropItems(false);
+        }
+
         if (!event.isCancelled()) {
             game.removePlacedBlock(event.getBlock().getLocation());
         }
@@ -100,11 +104,19 @@ public class BlockUpdateListener extends TBListener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
+        me.roinujnosde.titansbattle.games.Game game = plugin.getGameManager().getCurrentGame().orElse(null);
+        if (game != null && !game.getConfig().isDropBrokenBlocks()) {
+            event.setYield(0F);
+        }
         processExplosion(event.blockList());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
+        me.roinujnosde.titansbattle.games.Game game = plugin.getGameManager().getCurrentGame().orElse(null);
+        if (game != null && !game.getConfig().isDropBrokenBlocks()) {
+            event.setYield(0F);
+        }
         processExplosion(event.blockList());
     }
 

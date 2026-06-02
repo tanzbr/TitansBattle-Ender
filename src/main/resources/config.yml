@@ -23,8 +23,11 @@ commands:
     create: "create"
     join: "join"
     kick: "kick"
+    addplayer: "add-player"
     exit: "exit"
     start: "start"
+    forcestart: "force-start"
+    forcedeathmatch: "force-deathmatch"
     cancel: "cancel"
     setdestination: "setdestination"
     setinventory: "setinventory"
@@ -84,6 +87,21 @@ blocked_commands_everyone:
 #Worlds where players do not need to empty their inventory before joining an event.
 #The event kit still clears the inventory after the join.
 skip_empty_inventory_check_worlds: []
+
+#Global console commands executed for every game/challenge lifecycle
+run_commands:
+  on_event_start:
+    - "dh on glad_iniciando"
+    - "dh on iniciangoagora"
+    - "dh off eventoagora"
+    - "dh off eventonenhum"
+  on_event_finish:
+    - "dh off glad_iniciando"
+    - "dh off iniciangoagora"
+    - "dh on eventonenhum"
+    - "dh off glad_camarote"
+    - "npc sel 438"
+    - "npc despawn"
 
 #Send a webhook in game start, leave empty to disable
 discord_webhook_url: ""

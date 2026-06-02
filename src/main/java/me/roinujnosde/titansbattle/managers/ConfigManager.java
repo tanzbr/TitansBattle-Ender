@@ -137,6 +137,14 @@ public final class ConfigManager {
         return config.getStringList("skip_empty_inventory_check_worlds");
     }
 
+    public List<String> getCommandsOnEventStart() {
+        return config.getStringList("run_commands.on_event_start");
+    }
+
+    public List<String> getCommandsOnEventFinish() {
+        return config.getStringList("run_commands.on_event_finish");
+    }
+
     /**
      * Sets the commands allowed in battle
      *

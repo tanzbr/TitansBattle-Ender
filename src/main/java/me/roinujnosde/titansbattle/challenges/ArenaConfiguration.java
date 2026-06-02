@@ -17,6 +17,7 @@ public class ArenaConfiguration extends BaseGameConfiguration {
 
     public ArenaConfiguration(@NotNull Map<String, Object> data) {
         ConfigUtils.deserialize(this, data);
+        rememberConfiguredLocationWorlds();
     }
 
     @Override

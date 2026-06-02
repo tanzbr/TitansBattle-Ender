@@ -4,7 +4,9 @@ import me.roinujnosde.titansbattle.serialization.ConfigUtils;
 import me.roinujnosde.titansbattle.serialization.Path;
 import me.roinujnosde.titansbattle.types.Kit;
 import me.roinujnosde.titansbattle.types.Prizes;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.serialization.ConfigurationSerializable;
 import org.jetbrains.annotations.NotNull;
@@ -64,6 +66,13 @@ public abstract class BaseGameConfiguration implements ConfigurationSerializable
     protected Map<Integer, Location> deathmatchEntrances = new HashMap<>();
     @Path("destination.border_center")
     protected Location borderCenter;
+    private static final String WATCHROOM_LOCATION = "watchroom";
+    private static final String EXIT_LOCATION = "exit";
+    private static final String LOBBY_LOCATION = "lobby";
+    private static final String BORDER_CENTER_LOCATION = "borderCenter";
+    private static final String ARENA_ENTRANCE_LOCATION_PREFIX = "arenaEntrances.";
+    private static final String DEATHMATCH_ENTRANCE_LOCATION_PREFIX = "deathmatchEntrances.";
+    private transient Map<String, String> locationWorldNames = new HashMap<>();
     @Path("teleport.to_arena_entrances")
     protected Boolean teleportToArenaEntrances = true;
 
@@ -85,6 +94,8 @@ public abstract class BaseGameConfiguration implements ConfigurationSerializable
     protected List<String> autoRemoveBlocks = new ArrayList<>();
     @Path("whitelisted_drop_materials")
     protected List<String> whitelistedDropMaterials;
+    @Path("drop_broken_blocks")
+    protected Boolean dropBrokenBlocks = false;
     @Path("points.early_kill_bonus")
     protected Integer earlyKillPointsBonus = 1;
     @Path("combat.anti_camp.enabled")
@@ -160,8 +171,11 @@ public abstract class BaseGameConfiguration implements ConfigurationSerializable
     }
 
     public Boolean locationsSet() {
-        return arenaEntrances.get(1) != null && exit != null && lobby != null && watchroom != null
-                && (!worldBorder || borderCenter != null);
+        return hasLoadedWorld(ARENA_ENTRANCE_LOCATION_PREFIX + 1, arenaEntrances.get(1))
+                && hasLoadedWorld(EXIT_LOCATION, exit)
+                && hasLoadedWorld(LOBBY_LOCATION, lobby)
+                && hasLoadedWorld(WATCHROOM_LOCATION, watchroom)
+                && (!worldBorder || hasLoadedWorld(BORDER_CENTER_LOCATION, borderCenter));
     }
 
     public abstract Integer getMinimumGroups();
@@ -231,47 +245,131 @@ public abstract class BaseGameConfiguration implements ConfigurationSerializable
     }
 
     public Location getWatchroom() {
-        return watchroom;
+        return resolveLocationWorld(WATCHROOM_LOCATION, watchroom);
     }
 
     public Location getExit() {
-        return exit;
+        return resolveLocationWorld(EXIT_LOCATION, exit);
     }
 
     public Location getLobby() {
-        return lobby;
+        return resolveLocationWorld(LOBBY_LOCATION, lobby);
     }
 
     public Map<Integer, Location> getArenaEntrances() {
+        refreshLocationWorlds(arenaEntrances, ARENA_ENTRANCE_LOCATION_PREFIX);
         return arenaEntrances;
     }
 
     public Map<Integer, Location> getDeathmatchEntrances() {
+        refreshLocationWorlds(deathmatchEntrances, DEATHMATCH_ENTRANCE_LOCATION_PREFIX);
         return deathmatchEntrances;
     }
 
     public Location getBorderCenter() {
-        return borderCenter;
+        return resolveLocationWorld(BORDER_CENTER_LOCATION, borderCenter);
     }
 
     public void setExit(Location exit) {
         this.exit = exit;
+        rememberLocationWorld(EXIT_LOCATION, exit);
     }
 
     public void setLobby(Location lobby) {
         this.lobby = lobby;
+        rememberLocationWorld(LOBBY_LOCATION, lobby);
     }
 
     public void setArenaEntrance(int index, Location entrance) {
         arenaEntrances.put(index, entrance);
+        rememberLocationWorld(ARENA_ENTRANCE_LOCATION_PREFIX + index, entrance);
     }
 
     public void setWatchroom(Location watchroom) {
         this.watchroom = watchroom;
+        rememberLocationWorld(WATCHROOM_LOCATION, watchroom);
     }
 
     public void setBorderCenter(Location borderCenter) {
         this.borderCenter = borderCenter;
+        rememberLocationWorld(BORDER_CENTER_LOCATION, borderCenter);
+    }
+
+    protected void rememberConfiguredLocationWorlds() {
+        rememberLocationWorld(WATCHROOM_LOCATION, watchroom);
+        rememberLocationWorld(EXIT_LOCATION, exit);
+        rememberLocationWorld(LOBBY_LOCATION, lobby);
+        rememberLocationWorld(BORDER_CENTER_LOCATION, borderCenter);
+        arenaEntrances.forEach((index, location) ->
+                rememberLocationWorld(ARENA_ENTRANCE_LOCATION_PREFIX + index, location));
+        deathmatchEntrances.forEach((index, location) ->
+                rememberLocationWorld(DEATHMATCH_ENTRANCE_LOCATION_PREFIX + index, location));
+    }
+
+    private void refreshLocationWorlds(@NotNull Map<Integer, Location> locations, @NotNull String keyPrefix) {
+        locations.forEach((index, location) -> resolveLocationWorld(keyPrefix + index, location));
+    }
+
+    private void rememberLocationWorld(@NotNull String key, @Nullable Location location) {
+        World world = getLocationWorld(location);
+        if (world != null) {
+            locationWorldNames.put(key, world.getName());
+        }
+    }
+
+    private @Nullable Location resolveLocationWorld(@NotNull String key, @Nullable Location location) {
+        if (location == null) {
+            return null;
+        }
+
+        String worldName = locationWorldNames.get(key);
+        if (worldName == null) {
+            World world = getLocationWorld(location);
+            if (world == null) {
+                return location;
+            }
+            worldName = world.getName();
+            locationWorldNames.put(key, worldName);
+        }
+
+        World loadedWorld = getLoadedWorld(worldName);
+        if (loadedWorld != null && !isCurrentLoadedWorld(getLocationWorld(location))) {
+            location.setWorld(loadedWorld);
+        }
+        return location;
+    }
+
+    private boolean hasLoadedWorld(@NotNull String key, @Nullable Location location) {
+        Location resolvedLocation = resolveLocationWorld(key, location);
+        return isCurrentLoadedWorld(getLocationWorld(resolvedLocation));
+    }
+
+    private boolean isCurrentLoadedWorld(@Nullable World world) {
+        return world != null && getLoadedWorld(world.getName()) == world;
+    }
+
+    private @Nullable World getLoadedWorld(@Nullable String worldName) {
+        if (worldName == null) {
+            return null;
+        }
+
+        try {
+            return Bukkit.getWorld(worldName);
+        } catch (IllegalArgumentException | IllegalStateException | NullPointerException ignored) {
+            return null;
+        }
+    }
+
+    private @Nullable World getLocationWorld(@Nullable Location location) {
+        if (location == null) {
+            return null;
+        }
+
+        try {
+            return location.getWorld();
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     public Integer getPreparationTime() {
@@ -339,6 +437,10 @@ public abstract class BaseGameConfiguration implements ConfigurationSerializable
 
     public @Nullable List<String> getWhitelistedDropMaterials() {
         return whitelistedDropMaterials;
+    }
+
+    public Boolean isDropBrokenBlocks() {
+        return dropBrokenBlocks;
     }
 
     public Boolean isWorldBorder() {
