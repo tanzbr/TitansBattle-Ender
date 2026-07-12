@@ -23,6 +23,7 @@ package me.roinujnosde.titansbattle;
 
 import me.roinujnosde.titansbattle.challenges.Challenge;
 import me.roinujnosde.titansbattle.challenges.ChallengeRequest;
+import me.roinujnosde.titansbattle.clans.SelectedClanStore;
 import me.roinujnosde.titansbattle.dao.ConfigurationDao;
 import me.roinujnosde.titansbattle.games.Game;
 import me.roinujnosde.titansbattle.hooks.discord.DiscordBot;
@@ -137,6 +138,13 @@ public final class TitansBattle extends JavaPlugin {
 
     public @Nullable GroupManager getGroupManager() {
         return groupManager;
+    }
+
+    public @NotNull Optional<SelectedClanStore> getSelectedClanStore() {
+        if (groupManager instanceof SelectedClanGroupManager) {
+            return Optional.of(databaseManager.getSelectedClanStore());
+        }
+        return Optional.empty();
     }
 
     /**

@@ -627,6 +627,7 @@ public abstract class BaseGame {
 
         // Clan-lock check (group mode only)
         if (getConfig().isGroupMode()) {
+            plugin.getSelectedClanStore().ifPresent(store -> store.getValidated(warrior.getUniqueId()));
             Group currentGroup = warrior.getGroup();
             if (currentGroup != null) {
                 ClanLockManager clm = plugin.getDatabaseManager().getClanLockManager();
