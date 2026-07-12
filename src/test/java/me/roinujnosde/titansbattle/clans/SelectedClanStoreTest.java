@@ -54,6 +54,20 @@ class SelectedClanStoreTest {
     }
 
     @Test
+    void getValidatedPreservesSelectionWhenRegistryNull() {
+        InMemoryRepo repo = new InMemoryRepo();
+        UUID player = UUID.randomUUID();
+        RemoteClanRef ref = new RemoteClanRef("survival", 1L, "sv", "sv", "Surv", "Survival");
+        repo.save(player, ref);
+
+        SelectedClanStore store = new SelectedClanStore(repo, null);
+        store.setup();
+        assertEquals(ref, store.getValidated(player).orElseThrow());
+        assertEquals(ref, store.get(player).orElseThrow());
+        assertEquals(ref, repo.find(player).orElseThrow());
+    }
+
+    @Test
     void getValidatedReturnsSelectionWhenMember() {
         InMemoryRepo repo = new InMemoryRepo();
         UUID player = UUID.randomUUID();

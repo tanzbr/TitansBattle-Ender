@@ -41,8 +41,11 @@ public final class SelectedClanStore {
         if (selection.isEmpty()) {
             return Optional.empty();
         }
+        if (registry == null) {
+            return selection;
+        }
         RemoteClanRef ref = selection.get();
-        if (registry == null || !registry.isMember(playerUuid, ref.getGroupId(), ref.getClanId())) {
+        if (!registry.isMember(playerUuid, ref.getGroupId(), ref.getClanId())) {
             clear(playerUuid);
             return Optional.empty();
         }
