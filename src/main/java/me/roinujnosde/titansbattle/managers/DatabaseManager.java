@@ -26,6 +26,7 @@ package me.roinujnosde.titansbattle.managers;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.clans.SelectedClanStore;
 import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.GroupData;
 import me.roinujnosde.titansbattle.types.Warrior;
@@ -73,6 +74,7 @@ public class DatabaseManager {
     private final List<Winners> winners = new ArrayList<>();
 
     private ClanLockManager clanLockManager;
+    private SelectedClanStore selectedClanStore;
 
     private enum CountType {
         KILLS, DEATHS, VICTORIES, DEFEATS
@@ -137,6 +139,9 @@ public class DatabaseManager {
         // Setup clan lock history table
         clanLockManager = new ClanLockManager(plugin, this);
         clanLockManager.setup();
+
+        selectedClanStore = new SelectedClanStore(new JdbcSelectedClanRepository(plugin, this), null);
+        selectedClanStore.setup();
     }
 
     private void start() throws SQLException {
@@ -164,6 +169,10 @@ public class DatabaseManager {
 
     public ClanLockManager getClanLockManager() {
         return clanLockManager;
+    }
+
+    public SelectedClanStore getSelectedClanStore() {
+        return selectedClanStore;
     }
 
     public void close() {
