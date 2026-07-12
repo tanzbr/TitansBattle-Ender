@@ -22,6 +22,7 @@ public class ListenerManager {
         registerListener(new ItemsProtectionListener(plugin), true);
         if (plugin.getClanSelectMenu() != null) {
             registerListener(new ClanSelectMenuListener(plugin), true);
+            registerListener(new SelectedClanChatListener(plugin), true);
         }
     }
 
