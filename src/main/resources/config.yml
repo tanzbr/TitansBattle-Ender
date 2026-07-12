@@ -90,18 +90,10 @@ skip_empty_inventory_check_worlds: []
 
 #Global console commands executed for every game/challenge lifecycle
 run_commands:
-  on_event_start:
-    - "dh on glad_iniciando"
-    - "dh on iniciangoagora"
-    - "dh off eventoagora"
-    - "dh off eventonenhum"
-  on_event_finish:
-    - "dh off glad_iniciando"
-    - "dh off iniciangoagora"
-    - "dh on eventonenhum"
-    - "dh off glad_camarote"
-    - "npc sel 438"
-    - "npc despawn"
+  on_lobby_start: []
+  on_lobby_finish: []
+  on_event_start: []
+  on_event_finish: []
 
 #Send a webhook in game start, leave empty to disable
 discord_webhook_url: ""

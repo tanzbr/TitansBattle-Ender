@@ -1,5 +1,6 @@
 package me.roinujnosde.titansbattle.listeners;
 
+import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.TitansBattle;
 import me.roinujnosde.titansbattle.games.FreeForAllGame;
 import me.roinujnosde.titansbattle.types.Kit;
@@ -31,7 +32,7 @@ public class ItemsProtectionListener extends TBListener {
 
     @EventHandler(ignoreCancelled = true)
     public void on(PlayerDropItemEvent event) {
-        me.roinujnosde.titansbattle.BaseGame game = plugin.getBaseGameFrom(event.getPlayer());
+        BaseGame game = plugin.getBaseGameFrom(event.getPlayer());
         if (game != null && game.isLobby()) {
             event.setCancelled(true);
         }
@@ -41,7 +42,7 @@ public class ItemsProtectionListener extends TBListener {
     public void on(EntityPickupItemEvent event) {
         if (event.getEntity() instanceof Player) {
             Player player = (Player) event.getEntity();
-            me.roinujnosde.titansbattle.BaseGame game = plugin.getBaseGameFrom(player);
+            BaseGame game = plugin.getBaseGameFrom(player);
             if (game != null && game.isLobby()) {
                 event.setCancelled(true);
             }
@@ -51,6 +52,10 @@ public class ItemsProtectionListener extends TBListener {
     @EventHandler(ignoreCancelled = true)
     public void on(PlayerInteractEvent event) {
         ItemStack item = event.getItem();
+        if (item != null && isLobbyUseBlocked(event.getPlayer(), item.getType())) {
+            event.setCancelled(true);
+            return;
+        }
         if (item != null && item.getType() == Material.ENDER_PEARL && isDeathmatchCageActiveFor(event.getPlayer())) {
             event.setCancelled(true);
         }
@@ -59,6 +64,10 @@ public class ItemsProtectionListener extends TBListener {
     @EventHandler(ignoreCancelled = true)
     public void on(PlayerItemConsumeEvent event) {
         ItemStack item = event.getItem();
+        if (item != null && item.getType() == Material.POTION && isLobbyFor(event.getPlayer())) {
+            event.setCancelled(true);
+            return;
+        }
         if (item != null && item.getType() == Material.CHORUS_FRUIT && isDeathmatchCageActiveFor(event.getPlayer())) {
             event.setCancelled(true);
         }
@@ -102,8 +111,23 @@ public class ItemsProtectionListener extends TBListener {
     }
 
     private boolean isDeathmatchCageActiveFor(@NotNull Player player) {
-        me.roinujnosde.titansbattle.BaseGame game = plugin.getBaseGameFrom(player);
+        BaseGame game = plugin.getBaseGameFrom(player);
         return game instanceof FreeForAllGame && ((FreeForAllGame) game).isDeathmatchCageActive();
+    }
+
+    private boolean isLobbyUseBlocked(@NotNull Player player, @NotNull Material material) {
+        if (!isLobbyFor(player)) {
+            return false;
+        }
+        return material == Material.EXPERIENCE_BOTTLE
+                || material == Material.POTION
+                || material == Material.SPLASH_POTION
+                || material == Material.LINGERING_POTION;
+    }
+
+    private boolean isLobbyFor(@NotNull Player player) {
+        BaseGame game = plugin.getBaseGameFrom(player);
+        return game != null && game.isLobby();
     }
 
     @EventHandler(ignoreCancelled = true)

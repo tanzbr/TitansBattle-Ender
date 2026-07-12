@@ -3,6 +3,8 @@ name: "TitansBattle"
 author: "RoinujNosde"
 version: "${project.version}-${git.commit.id.describe-short}"
 api-version: 1.13
+depend:
+  - "EnderPlugin"
 softdepend:
   - "SimpleClans"
   - "Factions"

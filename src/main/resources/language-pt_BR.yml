@@ -99,6 +99,8 @@ command-blocked-for-everyone: "&b» Você não pode usar o comando {0} enquanto 
 command-not-allowed: "&b» Você não pode usar {0} em batalha!"
 invalid-destination: "&b» Você inseriu um destino inválido!"
 already-joined: "&b» Você já entrou no jogo!"
+event-registration-checking: "&b» Verificando seu tempo de cadastro, aguarde..."
+event-registration-required: "&c» Voce precisa ter uma conta registrada ha mais de 3 dias para entrar em eventos."
 not_in_a_group: "&b» Você deve estar em um grupo para entrar!"
 game_is_happening: "&b» Você não pode entrar agora!"
 new_killer: "&b» {0} é o novo Matador!"

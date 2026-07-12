@@ -1,5 +1,6 @@
 package me.roinujnosde.titansbattle.listeners;
 
+import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.TitansBattle;
 import me.roinujnosde.titansbattle.games.FreeForAllGame;
 import org.bukkit.Material;
@@ -56,7 +57,41 @@ class ItemsProtectionListenerTest {
         assertFalse(chorusEvent.isCancelled());
     }
 
+    @Test
+    void cancelsExperienceBottleAndThrowablePotionsDuringLobby() {
+        Player player = mock(Player.class);
+        ItemsProtectionListener listener = listenerFor(player, lobbyGame(true));
+        PlayerInteractEvent experienceBottleEvent = interactEvent(player, Material.EXPERIENCE_BOTTLE);
+        PlayerInteractEvent splashPotionEvent = interactEvent(player, Material.SPLASH_POTION);
+        PlayerInteractEvent lingeringPotionEvent = interactEvent(player, Material.LINGERING_POTION);
+
+        listener.on(experienceBottleEvent);
+        listener.on(splashPotionEvent);
+        listener.on(lingeringPotionEvent);
+
+        assertEquals(Event.Result.DENY, experienceBottleEvent.useItemInHand());
+        assertEquals(Event.Result.DENY, splashPotionEvent.useItemInHand());
+        assertEquals(Event.Result.DENY, lingeringPotionEvent.useItemInHand());
+    }
+
+    @Test
+    void cancelsDrinkablePotionConsumeDuringLobby() {
+        Player player = mock(Player.class);
+        ItemsProtectionListener listener = listenerFor(player, lobbyGame(true));
+        PlayerItemConsumeEvent event = consumeEvent(player, Material.POTION);
+
+        listener.on(event);
+
+        assertTrue(event.isCancelled());
+    }
+
     private ItemsProtectionListener listenerFor(Player player, FreeForAllGame game) {
+        TitansBattle plugin = mock(TitansBattle.class);
+        when(plugin.getBaseGameFrom(player)).thenReturn(game);
+        return new ItemsProtectionListener(plugin);
+    }
+
+    private ItemsProtectionListener listenerFor(Player player, BaseGame game) {
         TitansBattle plugin = mock(TitansBattle.class);
         when(plugin.getBaseGameFrom(player)).thenReturn(game);
         return new ItemsProtectionListener(plugin);
@@ -65,6 +100,12 @@ class ItemsProtectionListenerTest {
     private FreeForAllGame gameWithDeathmatchCageActive(boolean active) {
         FreeForAllGame game = mock(FreeForAllGame.class);
         when(game.isDeathmatchCageActive()).thenReturn(active);
+        return game;
+    }
+
+    private BaseGame lobbyGame(boolean active) {
+        BaseGame game = mock(BaseGame.class);
+        when(game.isLobby()).thenReturn(active);
         return game;
     }
 

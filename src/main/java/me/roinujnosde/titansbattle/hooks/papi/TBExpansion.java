@@ -38,7 +38,8 @@ public class TBExpansion extends PlaceholderExpansion {
     private static final Pattern LAST_WINNER_GROUP_PATTERN;
     private static final Pattern LAST_WINNER_KILLER_PATTERN;
     private static final Pattern PREFIX_PATTERN;
-    private static final String[] GLADIADOR_STATUS_COLORS = {"<yellow>", "<aqua>", "<light_purple>"};
+    private static final String GLADIADOR_STATUS_STARTING = "\u026a\u0274\u026a\u1d04\u026a\u1d00\u0274\u1d05\u1d0f";
+    private static final String GLADIADOR_STATUS_IN_PROGRESS = "\u1d07\u1d0d \u1d00\u0274\u1d05\u1d00\u1d0d\u1d07\u0274\u1d1b\u1d0f";
 
     private static final double WATCHROOM_RADIUS = 100.0;
 
@@ -238,7 +239,7 @@ public class TBExpansion extends PlaceholderExpansion {
             case "gladiador_next":
                 return getGladiadorNext(currentGame);
             case "gladiador_status":
-                return currentGame.isPresent() ? getGladiadorStatus(System.currentTimeMillis()) : "";
+                return currentGame.map(TBExpansion::getGladiadorStatus).orElse("");
             case "game_casualties_count":
                 return currentGame.map(game -> valueOf(game.getCasualties().size())).orElse("0");
         }
@@ -403,7 +404,7 @@ public class TBExpansion extends PlaceholderExpansion {
     @NotNull
     private String getGladiadorNext(@NotNull Optional<Game> currentGame) {
         if (currentGame.isPresent()) {
-            return "<gray>" + currentGame.get().getParticipants().size() + " jogadores";
+            return "<yellow>" + currentGame.get().getParticipants().size() + " jogadores";
         }
 
         OptionalLong nextDelay = plugin.getConfigManager().getEvents().stream()
@@ -415,9 +416,8 @@ public class TBExpansion extends PlaceholderExpansion {
         return nextDelay.isPresent() ? "<gray>Próximo em " + formatDuration(nextDelay.getAsLong()) : "";
     }
 
-    static String getGladiadorStatus(long currentTimeMillis) {
-        int colorIndex = (int) Math.floorMod(currentTimeMillis / 1000L, GLADIADOR_STATUS_COLORS.length);
-        return GLADIADOR_STATUS_COLORS[colorIndex] + "ᴇᴍ ᴀɴᴅᴀᴍᴇɴᴛᴏ";
+    static String getGladiadorStatus(@NotNull Game game) {
+        return game.isBattle() ? GLADIADOR_STATUS_IN_PROGRESS : GLADIADOR_STATUS_STARTING;
     }
 
     private boolean isScheduledEvent(@NotNull Event event) {

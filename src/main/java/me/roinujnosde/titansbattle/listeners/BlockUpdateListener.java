@@ -2,12 +2,14 @@ package me.roinujnosde.titansbattle.listeners;
 
 import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.games.FreeForAllGame;
 import me.roinujnosde.titansbattle.types.Warrior;
 
 import java.util.Iterator;
 import java.util.List;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -30,6 +32,11 @@ public class BlockUpdateListener extends TBListener {
         Player player = event.getPlayer();
         BaseGame game = plugin.getBaseGameFrom(player);
         if (game == null) {
+            return;
+        }
+
+        if (isProtectedCageBlock(game, event.getBlock().getLocation())) {
+            event.setCancelled(true);
             return;
         }
 
@@ -121,8 +128,20 @@ public class BlockUpdateListener extends TBListener {
     }
 
     private void processExplosion(List<Block> blockList) {
-        me.roinujnosde.titansbattle.games.Game game = plugin.getGameManager().getCurrentGame().orElse(null);
-        if (game == null || !game.getConfig().isAllowBlockBreak()) {
+        BaseGame game = plugin.getGameManager().getCurrentGame().orElse(null);
+        if (game == null) {
+            return;
+        }
+
+        Iterator<Block> protectedIterator = blockList.iterator();
+        while (protectedIterator.hasNext()) {
+            Block block = protectedIterator.next();
+            if (isProtectedCageBlock(game, block.getLocation())) {
+                protectedIterator.remove();
+            }
+        }
+
+        if (!game.getConfig().isAllowBlockBreak()) {
             return;
         }
 
@@ -146,6 +165,10 @@ public class BlockUpdateListener extends TBListener {
 
             game.removePlacedBlock(block.getLocation());
         }
+    }
+
+    private boolean isProtectedCageBlock(@NotNull BaseGame game, @NotNull Location location) {
+        return game instanceof FreeForAllGame && ((FreeForAllGame) game).isProtectedCageBlock(location);
     }
 
 }

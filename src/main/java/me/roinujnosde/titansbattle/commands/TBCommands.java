@@ -17,6 +17,7 @@ import me.roinujnosde.titansbattle.managers.ConfigManager;
 import me.roinujnosde.titansbattle.managers.DatabaseManager;
 import me.roinujnosde.titansbattle.managers.GameManager;
 import me.roinujnosde.titansbattle.managers.TaskManager;
+import me.roinujnosde.titansbattle.playerdata.PlayerEventEligibilityService;
 import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Warrior;
 import me.roinujnosde.titansbattle.types.Winners;
@@ -321,7 +322,53 @@ public class TBCommands extends BaseCommand {
     @Description("{@@command.description.join}")
     public void join(Player sender) {
         plugin.debug(String.format("%s used /tb join", sender.getName()));
-        gameManager.getCurrentGame().ifPresent(g -> g.onJoin(databaseManager.getWarrior(sender)));
+        java.util.Optional<Game> currentGame = gameManager.getCurrentGame();
+        if (!currentGame.isPresent()) {
+            return;
+        }
+        joinIfRegisteredLongEnough(sender, currentGame.get());
+    }
+
+    private void joinIfRegisteredLongEnough(@NotNull Player player, @NotNull Game game) {
+        UUID uuid = player.getUniqueId();
+        java.util.Optional<Boolean> cachedEligibility = PlayerEventEligibilityService.getCachedEligibility(uuid);
+        if (cachedEligibility.isPresent()) {
+            if (cachedEligibility.get()) {
+                game.onJoin(databaseManager.getWarrior(player));
+            } else {
+                player.sendMessage(plugin.getLang("event-registration-required"));
+            }
+            return;
+        }
+
+        if (!PlayerEventEligibilityService.markLookupPending(uuid)) {
+            player.sendMessage(plugin.getLang("event-registration-checking"));
+            return;
+        }
+
+        player.sendMessage(plugin.getLang("event-registration-checking"));
+        PlayerEventEligibilityService.loadEligibility(uuid).thenAccept(eligible ->
+                Bukkit.getScheduler().runTask(plugin, () -> completeJoinAfterEligibilityLookup(uuid, game, eligible)));
+    }
+
+    private void completeJoinAfterEligibilityLookup(@NotNull UUID uuid, @NotNull Game requestedGame, boolean eligible) {
+        Player player = Bukkit.getPlayer(uuid);
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+
+        java.util.Optional<Game> currentGame = gameManager.getCurrentGame();
+        if (!currentGame.isPresent() || currentGame.get() != requestedGame) {
+            player.sendMessage(plugin.getLang("not-starting-or-started"));
+            return;
+        }
+
+        if (!eligible) {
+            player.sendMessage(plugin.getLang("event-registration-required"));
+            return;
+        }
+
+        requestedGame.onJoin(databaseManager.getWarrior(player));
     }
 
     @Subcommand("%exit|exit|leave")
@@ -344,7 +391,12 @@ public class TBCommands extends BaseCommand {
             return;
         }
         Warrior warrior = databaseManager.getWarrior(sender);
-        plugin.getBaseGameFrom(sender).onLeave(warrior);
+        BaseGame game = plugin.getBaseGameFrom(sender);
+        if (game == null) {
+            sender.sendMessage(plugin.getLang("not_participating"));
+            return;
+        }
+        game.onLeave(warrior);
     }
 
     @Subcommand("%help|help")

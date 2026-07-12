@@ -1,6 +1,7 @@
 package me.roinujnosde.titansbattle.events;
 
 import me.roinujnosde.titansbattle.BaseGame;
+import me.roinujnosde.titansbattle.types.Group;
 import me.roinujnosde.titansbattle.types.Warrior;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;

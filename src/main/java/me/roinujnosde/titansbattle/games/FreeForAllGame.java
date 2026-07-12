@@ -13,6 +13,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
@@ -73,8 +74,10 @@ public class FreeForAllGame extends Game {
 
     private @Nullable BossBar deathmatchBossBar;
     private final Map<Warrior, Integer> earlyKillsCount = new HashMap<>();
-    private final Set<Location> lobbyCageBlocks = new HashSet<>();
-    private final Set<Location> deathmatchCageBlocks = new HashSet<>();
+    private final Map<Location, BlockState> lobbyCageSnapshot = new HashMap<>();
+    private final Map<Location, BlockState> deathmatchCageSnapshot = new HashMap<>();
+    private final Set<Location> lobbyProtectedCageBlocks = new HashSet<>();
+    private final Set<Location> deathmatchProtectedCageBlocks = new HashSet<>();
     private @Nullable Location lobbyCageSpawn;
     private @Nullable Location deathmatchCageSpawn;
 
@@ -267,6 +270,10 @@ public class FreeForAllGame extends Game {
         return deathmatchStarted && deathmatchCageSpawn != null;
     }
 
+    public boolean isProtectedCageBlock(@NotNull Location location) {
+        return lobbyProtectedCageBlocks.contains(location) || deathmatchProtectedCageBlocks.contains(location);
+    }
+
     public boolean forceDeathmatch() {
         if (cancelled || deathmatchStarted || !battle) {
             return false;
@@ -298,7 +305,6 @@ public class FreeForAllGame extends Game {
         if (!participants.contains(warrior)) {
             participants.add(warrior);
         }
-        groups.put(warrior, warrior.getGroup());
         removeEliminationRecordForGroup(getGroup(warrior));
         lastCombatTime.put(warrior, System.currentTimeMillis());
 
@@ -444,7 +450,7 @@ public class FreeForAllGame extends Game {
     }
 
     private void releaseLobbyCageAndStartPreparation() {
-        clearCage(lobbyCageBlocks);
+        restoreCage(lobbyCageSnapshot, lobbyProtectedCageBlocks);
         lobbyCageSpawn = null;
         startPreparationAndDeathmatchSchedule();
     }
@@ -521,28 +527,30 @@ public class FreeForAllGame extends Game {
     }
 
     private void createLobbyCage() {
-        lobbyCageSpawn = createCage(lobbyCageBlocks, getConfig().getCageSize());
+        lobbyCageSpawn = createCage(lobbyCageSnapshot, lobbyProtectedCageBlocks, getConfig().getCageSize());
     }
 
-    private @Nullable Location createCage(@NotNull Set<Location> cageBlocks, int configuredSize) {
-        clearCage(cageBlocks);
+    private @Nullable Location createCage(@NotNull Map<Location, BlockState> cageSnapshot,
+            @NotNull Set<Location> protectedBlocks, int configuredSize) {
+        restoreCage(cageSnapshot, protectedBlocks);
 
-        World world = getCageWorld();
-        if (world == null) {
-            plugin.getLogger().warning(String.format("Could not create cage for game %s: no world source configured.",
+        Location center = getConfig().getBorderCenter();
+        if (center == null || center.getWorld() == null) {
+            plugin.getLogger().warning(String.format("Could not create cage for game %s: no border center configured.",
                     getConfig().getName()));
             return null;
         }
 
+        World world = center.getWorld();
         int size = Math.max(3, configuredSize);
         int height = Math.max(3, getConfig().getCageHeight());
-        int centerX = getConfig().getCageCenterX();
-        int centerZ = getConfig().getCageCenterZ();
+        int centerX = center.getBlockX();
+        int centerZ = center.getBlockZ();
         int minX = centerX - (size / 2);
         int minZ = centerZ - (size / 2);
         int maxX = minX + size - 1;
         int maxZ = minZ + size - 1;
-        int floorY = findCageFloorY(world, minX, maxX, minZ, maxZ, height);
+        int floorY = clampCageFloorY(world, center.getBlockY() + Math.max(0, getConfig().getCageYOffset()), height);
         int ceilingY = floorY + height - 1;
 
         Material floorMaterial = getCageMaterial(getConfig().getCageFloorMaterial(), "floor");
@@ -553,7 +561,7 @@ public class FreeForAllGame extends Game {
             for (int z = minZ; z <= maxZ; z++) {
                 boolean edge = x == minX || x == maxX || z == minZ || z == maxZ;
                 for (int y = floorY; y <= ceilingY; y++) {
-                    Material material = null;
+                    Material material = Material.AIR;
                     if (y == floorY) {
                         material = floorMaterial;
                     } else if (y == ceilingY) {
@@ -562,16 +570,14 @@ public class FreeForAllGame extends Game {
                         material = wallMaterial;
                     }
 
-                    if (material == null) {
-                        continue;
-                    }
-
                     Block block = world.getBlockAt(x, y, z);
-                    if (!isAir(block.getType())) {
-                        continue;
-                    }
+                    Location location = block.getLocation();
+                    cageSnapshot.put(location, block.getState());
                     block.setType(material);
-                    cageBlocks.add(block.getLocation());
+                    placedBlocks.remove(location);
+                    if (material != Material.AIR) {
+                        protectedBlocks.add(location);
+                    }
                 }
             }
         }
@@ -579,31 +585,10 @@ public class FreeForAllGame extends Game {
         return new Location(world, centerX + 0.5, floorY + 1, centerZ + 0.5);
     }
 
-    private int findCageFloorY(@NotNull World world, int minX, int maxX, int minZ, int maxZ, int height) {
-        int highest = world.getMinHeight();
-        for (int x = minX; x <= maxX; x++) {
-            for (int z = minZ; z <= maxZ; z++) {
-                highest = Math.max(highest, world.getHighestBlockYAt(x, z));
-            }
-        }
-
-        int floorY = highest + Math.max(0, getConfig().getCageYOffset());
+    private int clampCageFloorY(@NotNull World world, int configuredFloorY, int height) {
         int maxFloorY = world.getMaxHeight() - height;
-        if (floorY > maxFloorY) {
-            floorY = maxFloorY;
-        }
+        int floorY = Math.min(configuredFloorY, maxFloorY);
         return Math.max(world.getMinHeight(), floorY);
-    }
-
-    private @Nullable World getCageWorld() {
-        Location source = getConfig().getBorderCenter();
-        if (source == null) {
-            source = getConfig().getLobby();
-        }
-        if (source == null && !getConfig().getArenaEntrances().isEmpty()) {
-            source = getConfig().getArenaEntrances().values().iterator().next();
-        }
-        return source != null ? source.getWorld() : null;
     }
 
     private @NotNull Material getCageMaterial(@Nullable String configuredMaterial, @NotNull String part) {
@@ -616,17 +601,14 @@ public class FreeForAllGame extends Game {
         return material;
     }
 
-    private boolean isAir(@NotNull Material material) {
-        return material == Material.AIR || material.name().endsWith("_AIR");
-    }
-
-    private void clearCage(@NotNull Set<Location> cageBlocks) {
-        for (Location location : cageBlocks) {
-            if (location.getWorld() != null) {
-                location.getBlock().setType(Material.AIR);
-            }
+    private void restoreCage(@NotNull Map<Location, BlockState> cageSnapshot,
+            @NotNull Set<Location> protectedBlocks) {
+        for (Map.Entry<Location, BlockState> entry : cageSnapshot.entrySet()) {
+            placedBlocks.remove(entry.getKey());
+            entry.getValue().update(true, false);
         }
-        cageBlocks.clear();
+        cageSnapshot.clear();
+        protectedBlocks.clear();
     }
 
     private void determinePodiumFromEliminations() {
@@ -721,15 +703,6 @@ public class FreeForAllGame extends Game {
                     thirdPlaceKillsPoints,
                     duration,
                     killer.getName(), killerKillsCount);
-            DiscordAnnounces.announceEnded(
-                    gameName, winnerName, winnerPoints, winnerPlayersCount, winnerKillsCount, winnerKillsPoints,
-                    secondPlaceName, secondPlacePoints, secondPlacePlayersCount, secondPlaceKillsCount,
-                    secondPlaceKillsPoints,
-                    thirdPlaceName, thirdPlacePoints, thirdPlacePlayersCount, thirdPlaceKillsCount,
-                    thirdPlaceKillsPoints,
-                    duration,
-                    killer.getName(), killerKillsCount,
-                    gameLogger != null ? gameLogger.getLogFile() : null);
 
             if (gameLogger != null) {
                 gameLogger.logLine("==== CLASSIFICACAO FINAL ====");
@@ -813,6 +786,15 @@ public class FreeForAllGame extends Game {
                             + String.format(Locale.US, "%.2f", entry.getValue()) + " | Eliminações: " + kills);
                 }
             }
+            DiscordAnnounces.announceEnded(
+                    gameName, winnerName, winnerPoints, winnerPlayersCount, winnerKillsCount, winnerKillsPoints,
+                    secondPlaceName, secondPlacePoints, secondPlacePlayersCount, secondPlaceKillsCount,
+                    secondPlaceKillsPoints,
+                    thirdPlaceName, thirdPlacePoints, thirdPlacePlayersCount, thirdPlaceKillsCount,
+                    thirdPlaceKillsPoints,
+                    duration,
+                    killer.getName(), killerKillsCount,
+                    gameLogger != null ? gameLogger.getLogFile() : null);
             discordAnnounce("discord_who_won_freeforall_podium",
                     winnerName, winnerPoints, winnerPlayersCount, winnerKillsCount, winnerKillsPoints,
                     secondPlaceName, secondPlacePoints, secondPlacePlayersCount, secondPlaceKillsCount,
@@ -1024,8 +1006,8 @@ public class FreeForAllGame extends Game {
         spectatorRespawnLocations.clear();
         cancelDeathmatchTask();
         clearDeathmatchEffects();
-        clearCage(lobbyCageBlocks);
-        clearCage(deathmatchCageBlocks);
+        restoreCage(lobbyCageSnapshot, lobbyProtectedCageBlocks);
+        restoreCage(deathmatchCageSnapshot, deathmatchProtectedCageBlocks);
         lobbyCageSpawn = null;
         deathmatchCageSpawn = null;
         deathmatchStarted = false;
@@ -1051,8 +1033,8 @@ public class FreeForAllGame extends Game {
         spectatorRespawnLocations.clear();
         cancelDeathmatchTask();
         clearDeathmatchEffects();
-        clearCage(lobbyCageBlocks);
-        clearCage(deathmatchCageBlocks);
+        restoreCage(lobbyCageSnapshot, lobbyProtectedCageBlocks);
+        restoreCage(deathmatchCageSnapshot, deathmatchProtectedCageBlocks);
         lobbyCageSpawn = null;
         deathmatchCageSpawn = null;
         deathmatchStarted = false;
@@ -1114,11 +1096,14 @@ public class FreeForAllGame extends Game {
     }
 
     private void startDeathmatchCagePreparation(@NotNull List<Warrior> targets) {
-        deathmatchCageSpawn = createCage(deathmatchCageBlocks, getConfig().getDeathmatchCageSize());
+        deathmatchCageSpawn = createCage(deathmatchCageSnapshot, deathmatchProtectedCageBlocks,
+                getConfig().getDeathmatchCageSize());
         if (deathmatchCageSpawn == null) {
             return;
         }
 
+        cancelBorderTask();
+        resetWorldBorderToInitialSize();
         teleport(targets, deathmatchCageSpawn);
         battle = false;
 

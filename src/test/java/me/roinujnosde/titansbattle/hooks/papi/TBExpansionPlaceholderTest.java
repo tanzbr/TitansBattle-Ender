@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -23,14 +22,13 @@ class TBExpansionPlaceholderTest {
     void gladiadorPlaceholdersShowRunningEventState() {
         Game game = mock(Game.class);
         when(game.getParticipants()).thenReturn(Collections.nCopies(3, mock(Warrior.class)));
+        when(game.isBattle()).thenReturn(true);
 
         TBExpansion expansion = expansionWith(Optional.of(game), Collections.emptyList());
 
-        assertEquals("<gray>3 jogadores", expansion.onRequest(null, "gladiador_next"));
-        assertTrue(List.of(
-                "<yellow>ᴇᴍ ᴀɴᴅᴀᴍᴇɴᴛᴏ",
-                "<aqua>ᴇᴍ ᴀɴᴅᴀᴍᴇɴᴛᴏ",
-                "<light_purple>ᴇᴍ ᴀɴᴅᴀᴍᴇɴᴛᴏ").contains(expansion.onRequest(null, "gladiador_status")));
+        assertEquals("<yellow>3 jogadores", expansion.onRequest(null, "gladiador_next"));
+        assertEquals("\u1d07\u1d0d \u1d00\u0274\u1d05\u1d00\u1d0d\u1d07\u0274\u1d1b\u1d0f",
+                expansion.onRequest(null, "gladiador_status"));
     }
 
     @Test
@@ -41,11 +39,18 @@ class TBExpansionPlaceholderTest {
     }
 
     @Test
-    void gladiadorStatusColorAlternatesEverySecond() {
-        assertEquals("<yellow>ᴇᴍ ᴀɴᴅᴀᴍᴇɴᴛᴏ", TBExpansion.getGladiadorStatus(0));
-        assertEquals("<aqua>ᴇᴍ ᴀɴᴅᴀᴍᴇɴᴛᴏ", TBExpansion.getGladiadorStatus(1000));
-        assertEquals("<light_purple>ᴇᴍ ᴀɴᴅᴀᴍᴇɴᴛᴏ", TBExpansion.getGladiadorStatus(2000));
-        assertEquals("<yellow>ᴇᴍ ᴀɴᴅᴀᴍᴇɴᴛᴏ", TBExpansion.getGladiadorStatus(3000));
+    void gladiadorStatusShowsStartingWhenBattleIsNotActive() {
+        Game game = mock(Game.class);
+
+        assertEquals("\u026a\u0274\u026a\u1d04\u026a\u1d00\u0274\u1d05\u1d0f", TBExpansion.getGladiadorStatus(game));
+    }
+
+    @Test
+    void gladiadorStatusShowsInProgressWhenBattleIsActive() {
+        Game game = mock(Game.class);
+        when(game.isBattle()).thenReturn(true);
+
+        assertEquals("\u1d07\u1d0d \u1d00\u0274\u1d05\u1d00\u1d0d\u1d07\u0274\u1d1b\u1d0f", TBExpansion.getGladiadorStatus(game));
     }
 
     @Test

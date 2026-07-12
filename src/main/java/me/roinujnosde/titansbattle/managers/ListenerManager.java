@@ -48,6 +48,10 @@ public class ListenerManager {
         plugin.getLogger().info("Unregistering battle listeners...");
     }
 
+    public void registerPermanentListener(TBListener listener) {
+        registerListener(listener, true);
+    }
+
     private void registerListener(TBListener listener, boolean permanent) {
         if (permanent || add(listener)) {
             plugin.getServer().getPluginManager().registerEvents(listener, plugin);

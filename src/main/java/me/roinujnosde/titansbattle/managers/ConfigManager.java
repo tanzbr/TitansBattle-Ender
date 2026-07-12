@@ -137,6 +137,14 @@ public final class ConfigManager {
         return config.getStringList("skip_empty_inventory_check_worlds");
     }
 
+    public List<String> getCommandsOnLobbyStart() {
+        return config.getStringList("run_commands.on_lobby_start");
+    }
+
+    public List<String> getCommandsOnLobbyFinish() {
+        return config.getStringList("run_commands.on_lobby_finish");
+    }
+
     public List<String> getCommandsOnEventStart() {
         return config.getStringList("run_commands.on_event_start");
     }

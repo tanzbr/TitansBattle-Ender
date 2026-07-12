@@ -62,6 +62,7 @@ public abstract class BaseGame {
 
     private final List<BukkitTask> tasks = new ArrayList<>();
     private LobbyAnnouncementTask lobbyTask;
+    private BukkitTask borderTask;
 
     protected GameLogger gameLogger;
 
@@ -101,7 +102,7 @@ public abstract class BaseGame {
         gameLogger = new GameLogger(getConfig().getName(), plugin);
         gameLogger.logLine("▶️ Lobby iniciado, aguardando jogadores...");
 
-        runGlobalEventCommands(plugin.getConfigManager().getCommandsOnEventStart());
+        runGlobalEventCommands(plugin.getConfigManager().getCommandsOnLobbyStart());
 
         // Execute on_start commands if configured
         List<String> commandsOnStart = getConfig().getCommandsOnStart();
@@ -530,8 +531,35 @@ public abstract class BaseGame {
     }
 
     protected void killTasks() {
+        cancelBorderTask();
         tasks.forEach(BukkitTask::cancel);
         tasks.clear();
+    }
+
+    protected void cancelBorderTask() {
+        if (borderTask != null) {
+            borderTask.cancel();
+            borderTask = null;
+        }
+    }
+
+    protected void resetWorldBorderToInitialSize() {
+        if (!getConfig().isWorldBorder()) {
+            return;
+        }
+        Location center = getConfig().getBorderCenter();
+        if (center == null || center.getWorld() == null) {
+            return;
+        }
+        WorldBorder worldBorder = center.getWorld().getWorldBorder();
+        worldBorder.setCenter(center.getBlockX() + 0.5, center.getBlockZ() + 0.5);
+        int initialSize = getConfig().getBorderInitialSize();
+        if (initialSize % 2 == 0) {
+            initialSize++;
+        }
+        worldBorder.setSize(initialSize);
+        worldBorder.setDamageAmount(getConfig().getBorderDamage());
+        worldBorder.setDamageBuffer(0);
     }
 
     protected void increaseKills(Warrior warrior) {
@@ -895,6 +923,7 @@ public abstract class BaseGame {
             boolean started = false;
             if (canStartBattle()) {
                 lobby = false;
+                runGlobalEventCommands(plugin.getConfigManager().getCommandsOnLobbyFinish());
                 onLobbyEnd();
                 addTask(new GameExpirationTask().runTaskLater(plugin, getConfig().getExpirationTime() * 20));
                 started = true;
@@ -961,6 +990,7 @@ public abstract class BaseGame {
             broadcastKey("preparation_over", clancount, minclans, playerscount, minplayers);
             runCommandsBeforeBattle(getCurrentFighters());
             battle = true;
+            runGlobalEventCommands(plugin.getConfigManager().getCommandsOnEventStart());
 
             if (getConfig().isAntiCampEnabled() && getConfig().getAntiCampMinutesInactive() > 0) {
                 // Reset map before starting counting.
@@ -973,7 +1003,8 @@ public abstract class BaseGame {
             if (getConfig().isWorldBorder()) {
                 long borderInterval = getConfig().getBorderInterval() * 20L;
                 WorldBorder worldBorder = getConfig().getBorderCenter().getWorld().getWorldBorder();
-                addTask(new BorderTask(worldBorder).runTaskTimer(plugin, borderInterval, borderInterval));
+                borderTask = new BorderTask(worldBorder).runTaskTimer(plugin, borderInterval, borderInterval);
+                addTask(borderTask);
             }
 
             if (getConfig().isMinigameKillTheKillerEnabled()) {

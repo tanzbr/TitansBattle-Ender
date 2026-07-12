@@ -100,6 +100,8 @@ command-blocked-for-everyone: "&b» You cannot use the command {0} while a game 
 command-not-allowed: "&b» You can not use {0} while in battle!"
 invalid-destination: "&b» You have inserted an invalid destination!"
 already-joined: "&b» You have already joined the game!"
+event-registration-checking: "&b» Checking your registration time, please wait..."
+event-registration-required: "&c» You need to be registered for more than 3 days to join events."
 not_in_a_group: "&b» You must be part of a group to join!"
 game_is_happening: "&b» You can't join at this time!"
 new_killer: "&b» {0} is the new Killer!"
