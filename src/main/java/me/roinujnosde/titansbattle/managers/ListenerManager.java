@@ -20,10 +20,15 @@ public class ListenerManager {
         registerListener(new PlayerQuitListener(plugin), true);
         registerListener(new PlayerJoinListener(plugin), true);
         registerListener(new ItemsProtectionListener(plugin), true);
-        if (plugin.getClanSelectMenu() != null) {
-            registerListener(new ClanSelectMenuListener(plugin), true);
-            registerListener(new SelectedClanChatListener(plugin), true);
+        registerClanListenersIfAbsent();
+    }
+
+    public void registerClanListenersIfAbsent() {
+        if (plugin.getClanSelectMenu() == null) {
+            return;
         }
+        registerListenerIfAbsent(new ClanSelectMenuListener(plugin));
+        registerListenerIfAbsent(new SelectedClanChatListener(plugin));
     }
 
     public void registerBattleListeners() {
@@ -58,6 +63,13 @@ public class ListenerManager {
 
     private void registerListener(TBListener listener, boolean permanent) {
         if (permanent || add(listener)) {
+            plugin.getServer().getPluginManager().registerEvents(listener, plugin);
+            plugin.debug(String.format("Registering %s", listener.getClass().getName()));
+        }
+    }
+
+    private void registerListenerIfAbsent(TBListener listener) {
+        if (add(listener)) {
             plugin.getServer().getPluginManager().registerEvents(listener, plugin);
             plugin.debug(String.format("Registering %s", listener.getClass().getName()));
         }

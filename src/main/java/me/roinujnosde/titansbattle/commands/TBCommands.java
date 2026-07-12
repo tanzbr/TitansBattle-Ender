@@ -310,6 +310,7 @@ public class TBCommands extends BaseCommand {
         gameManager.getCurrentGame().ifPresent(game -> game.cancel(sender));
         plugin.saveDefaultConfig();
         configManager.load();
+        plugin.wireClanInfrastructure();
         plugin.getLanguageManager().reload();
         configDao.loadConfigurations();
         taskManager.setupScheduler();

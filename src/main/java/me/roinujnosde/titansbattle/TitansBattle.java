@@ -23,6 +23,7 @@ package me.roinujnosde.titansbattle;
 
 import me.roinujnosde.titansbattle.challenges.Challenge;
 import me.roinujnosde.titansbattle.challenges.ChallengeRequest;
+import me.roinujnosde.titansbattle.clans.ClanInstanceRegistry;
 import me.roinujnosde.titansbattle.clans.ClanSelectMenu;
 import me.roinujnosde.titansbattle.clans.SelectedClanStore;
 import me.roinujnosde.titansbattle.dao.ConfigurationDao;
@@ -68,6 +69,7 @@ public final class TitansBattle extends JavaPlugin {
     private ListenerManager listenerManager;
     private ConfigurationDao configurationDao;
     private PlaceholderHook placeholderHook;
+    private @Nullable ClanInstanceRegistry clanInstanceRegistry;
     private @Nullable ClanSelectMenu clanSelectMenu;
     private LeaguePointsBridge leaguePointsBridge;
 
@@ -89,7 +91,7 @@ public final class TitansBattle extends JavaPlugin {
         languageManager.setup();
         databaseManager.setup();
 
-        loadGroupsPlugin();
+        wireClanInfrastructure();
         leaguePointsBridge = new LeaguePointsBridge(this);
 
         new CommandManager(this);
@@ -150,6 +152,10 @@ public final class TitansBattle extends JavaPlugin {
             return Optional.of(databaseManager.getSelectedClanStore());
         }
         return Optional.empty();
+    }
+
+    public @Nullable ClanInstanceRegistry getClanInstanceRegistry() {
+        return clanInstanceRegistry;
     }
 
     public @Nullable ClanSelectMenu getClanSelectMenu() {
@@ -280,12 +286,19 @@ public final class TitansBattle extends JavaPlugin {
         ConfigurationSerialization.registerClass(Prizes.class);
     }
 
-    private void loadGroupsPlugin() {
-        if (!getConfigManager().getClanInstances().isEmpty()) {
-            setGroupManager(new SelectedClanGroupManager(this, getDatabaseManager().getSelectedClanStore()));
-            setClanSelectMenu(new ClanSelectMenu(this, null, getDatabaseManager().getSelectedClanStore()));
+    public void wireClanInfrastructure() {
+        SelectedClanStore store = databaseManager.getSelectedClanStore();
+        if (!configManager.getClanInstances().isEmpty()) {
+            clanInstanceRegistry = ClanInstanceRegistry.create(configManager.getClanInstances(), getLogger());
+            store.setClanInstanceRegistry(clanInstanceRegistry);
+            setGroupManager(new SelectedClanGroupManager(this, store));
+            setClanSelectMenu(new ClanSelectMenu(this, clanInstanceRegistry, store));
+            listenerManager.registerClanListenersIfAbsent();
             return;
         }
+        clanInstanceRegistry = null;
+        store.setClanInstanceRegistry(null);
+        setClanSelectMenu(null);
         if (Bukkit.getPluginManager().getPlugin("SimpleClans") != null) {
             setGroupManager(new SimpleClansGroupManager(this));
         }

@@ -7,15 +7,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 public final class ClanSelectMenuListener extends TBListener {
 
-    private final @Nullable ClanSelectMenu menu;
-
     public ClanSelectMenuListener(@NotNull TitansBattle plugin) {
         super(plugin);
-        this.menu = plugin.getClanSelectMenu();
     }
 
     @EventHandler
@@ -27,6 +23,7 @@ public final class ClanSelectMenuListener extends TBListener {
             return;
         }
         event.setCancelled(true);
+        ClanSelectMenu menu = plugin.getClanSelectMenu();
         if (menu == null || !holder.getPlayerUuid().equals(player.getUniqueId())) {
             return;
         }
