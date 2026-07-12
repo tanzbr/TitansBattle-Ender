@@ -24,6 +24,7 @@
 package me.roinujnosde.titansbattle.managers;
 
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.clans.ClanInstanceDefinition;
 import me.roinujnosde.titansbattle.types.Event;
 import me.roinujnosde.titansbattle.types.Event.Frequency;
 import me.roinujnosde.titansbattle.utils.Helper;
@@ -50,6 +51,7 @@ public final class ConfigManager {
     private FileConfiguration config;
 
     private final List<Event> events = new ArrayList<>();
+    private final List<ClanInstanceDefinition> clanInstances = new ArrayList<>();
     private List<UUID> respawn = new ArrayList<>();
     private List<UUID> clearInventory = new ArrayList<>();
 
@@ -85,6 +87,31 @@ public final class ConfigManager {
         }
         clearInventory = Helper.stringListToUuidList(config.getStringList("data.clear_inv"));
         respawn = Helper.stringListToUuidList(config.getStringList("data.respawn"));
+        loadClanInstances();
+    }
+
+    void loadClanInstances() {
+        clanInstances.clear();
+        ConfigurationSection section = config.getConfigurationSection("clan-instances");
+        if (section == null) {
+            return;
+        }
+        for (String groupId : section.getKeys(false)) {
+            String pathPrefix = "clan-instances." + groupId + ".";
+            String displayName = config.getString(pathPrefix + "display-name", "");
+            String tablePrefix = config.getString(pathPrefix + "table-prefix", "sc_");
+            String host = config.getString(pathPrefix + "mysql.host", "");
+            int port = config.getInt(pathPrefix + "mysql.port", 3306);
+            String database = config.getString(pathPrefix + "mysql.database", "");
+            String username = config.getString(pathPrefix + "mysql.username", "");
+            String password = config.getString(pathPrefix + "mysql.password", "");
+            clanInstances.add(new ClanInstanceDefinition(
+                    groupId, displayName, tablePrefix, host, port, database, username, password));
+        }
+    }
+
+    public List<ClanInstanceDefinition> getClanInstances() {
+        return clanInstances;
     }
 
     public void setGeneralExit(Location generalExit) {

@@ -135,6 +135,27 @@ scheduler:
       hour: 18
       minute: 30
           
+# Read-only SimpleClans MySQL per instance group (event/core server)
+clan-instances:
+  # survival:
+  #   display-name: "Survival"
+  #   table-prefix: "sc_"
+  #   mysql:
+  #     host: localhost
+  #     port: 3306
+  #     database: simpleclans_survival
+  #     username: titansbattle_ro
+  #     password: ""
+  # oneblock:
+  #   display-name: "OneBlock"
+  #   table-prefix: "sc_"
+  #   mysql:
+  #     host: localhost
+  #     port: 3306
+  #     database: simpleclans_oneblock
+  #     username: titansbattle_ro
+  #     password: ""
+
 #Data used by the plugin, don't edit it.
 data:
     respawn: []
