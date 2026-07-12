@@ -1,0 +1,70 @@
+package me.roinujnosde.titansbattle.clans;
+
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+final class ClanInstanceQuery {
+
+    private ClanInstanceQuery() {
+    }
+
+    static @NotNull String jdbcUrl(@NotNull ClanInstanceDefinition def) {
+        return "jdbc:mysql://" + def.getHost() + ":" + def.getPort() + "/" + def.getDatabase()
+               + "?useSSL=false&allowPublicKeyRetrieval=true";
+    }
+
+    static @NotNull String sql(@NotNull String tablePrefix, boolean filterByClanId) {
+        String query = "SELECT c.id, c.tag, c.color_tag, c.name"
+                       + " FROM `" + tablePrefix + "players` p"
+                       + " INNER JOIN `" + tablePrefix + "clans` c ON p.tag = c.tag"
+                       + " WHERE p.uuid = ?"
+                       + " AND p.tag IS NOT NULL"
+                       + " AND p.tag <> ''";
+        if (filterByClanId) {
+            query += " AND c.id = ?";
+        }
+        return query;
+    }
+
+    static @NotNull List<RemoteClanRef> query(@NotNull ClanInstanceDefinition def,
+                                              @NotNull UUID playerUuid,
+                                              @Nullable Long clanId) throws SQLException {
+        boolean filterByClanId = clanId != null;
+        String url = jdbcUrl(def);
+        List<RemoteClanRef> clans = new ArrayList<>();
+        try (Connection connection = DriverManager.getConnection(url, def.getUsername(), def.getPassword());
+             PreparedStatement statement = connection.prepareStatement(sql(def.getTablePrefix(), filterByClanId))) {
+            statement.setString(1, playerUuid.toString());
+            if (filterByClanId) {
+                statement.setLong(2, clanId);
+            }
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    clans.add(mapRow(resultSet, def));
+                }
+            }
+        }
+        return clans;
+    }
+
+    static @NotNull RemoteClanRef mapRow(@NotNull ResultSet resultSet,
+                                         @NotNull ClanInstanceDefinition def) throws SQLException {
+        return new RemoteClanRef(
+                def.getGroupId(),
+                resultSet.getLong("id"),
+                resultSet.getString("tag"),
+                resultSet.getString("color_tag"),
+                resultSet.getString("name"),
+                def.getDisplayName()
+        );
+    }
+}
