@@ -11,6 +11,7 @@ import me.roinujnosde.titansbattle.types.Event;
 import me.roinujnosde.titansbattle.types.Group;
 import me.roinujnosde.titansbattle.types.Warrior;
 import org.bukkit.OfflinePlayer;
+import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
 import java.util.List;
@@ -216,7 +217,7 @@ class TBExpansionPlaceholderTest {
         when(gameManager.getCurrentGame()).thenReturn(currentGame);
         DatabaseManager db = databaseManager != null ? databaseManager : mock(DatabaseManager.class);
         if (databaseManager == null) {
-            when(db.getWarrior(any(OfflinePlayer.class))).thenReturn(mock(Warrior.class));
+            when(db.getWarrior(org.mockito.ArgumentMatchers.<OfflinePlayer>any())).thenReturn(mock(Warrior.class));
         }
         when(plugin.getDatabaseManager()).thenReturn(db);
 
