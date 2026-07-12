@@ -5,6 +5,7 @@ import me.roinujnosde.titansbattle.commands.TBCommands;
 import me.roinujnosde.titansbattle.events.GroupWinEvent;
 import me.roinujnosde.titansbattle.events.PlayerWinEvent;
 import me.roinujnosde.titansbattle.hooks.discord.DiscordAnnounces;
+import me.roinujnosde.titansbattle.league.LeaguePointsBridge;
 import me.roinujnosde.titansbattle.managers.GroupManager;
 import me.roinujnosde.titansbattle.types.*;
 import me.roinujnosde.titansbattle.utils.Helper;
@@ -822,21 +823,39 @@ public class FreeForAllGame extends Game {
         // League points integration
         GameConfiguration config = getConfig();
         String eventName = getEventNameForLeague();
+        LeaguePointsBridge bridge = plugin.getLeaguePointsBridge();
+        String game = config.getName();
+        String date = LeaguePointsBridge.leagueDate();
         if (awardAllPrizes) {
             if (winnerGroup != null && config.getLeaguePointsFirst() > 0) {
-                Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(),
-                        String.format("clanleague addevent %s %d %s", winnerGroup.getName(),
-                                config.getLeaguePointsFirst(), "1º Lugar - " + eventName));
+                if (winnerGroup instanceof SelectedClanGroup selected) {
+                    var ref = selected.getRemoteClanRef();
+                    bridge.award(ref, config.getLeaguePointsFirst(), "1º Lugar - " + eventName,
+                            LeaguePointsBridge.placeKey(game, date, 1, ref.getGroupId(), ref.getClanId()));
+                } else {
+                    plugin.getLogger().warning(
+                            "Skipping league points for non-selected-clan group: " + winnerGroup.getName());
+                }
             }
             if (secondPlaceGroup != null && config.getLeaguePointsSecond() > 0) {
-                Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(),
-                        String.format("clanleague addevent %s %d %s", secondPlaceGroup.getName(),
-                                config.getLeaguePointsSecond(), "2º Lugar - " + eventName));
+                if (secondPlaceGroup instanceof SelectedClanGroup selected) {
+                    var ref = selected.getRemoteClanRef();
+                    bridge.award(ref, config.getLeaguePointsSecond(), "2º Lugar - " + eventName,
+                            LeaguePointsBridge.placeKey(game, date, 2, ref.getGroupId(), ref.getClanId()));
+                } else {
+                    plugin.getLogger().warning(
+                            "Skipping league points for non-selected-clan group: " + secondPlaceGroup.getName());
+                }
             }
             if (thirdPlaceGroup != null && config.getLeaguePointsThird() > 0) {
-                Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(),
-                        String.format("clanleague addevent %s %d %s", thirdPlaceGroup.getName(),
-                                config.getLeaguePointsThird(), "3º Lugar - " + eventName));
+                if (thirdPlaceGroup instanceof SelectedClanGroup selected) {
+                    var ref = selected.getRemoteClanRef();
+                    bridge.award(ref, config.getLeaguePointsThird(), "3º Lugar - " + eventName,
+                            LeaguePointsBridge.placeKey(game, date, 3, ref.getGroupId(), ref.getClanId()));
+                } else {
+                    plugin.getLogger().warning(
+                            "Skipping league points for non-selected-clan group: " + thirdPlaceGroup.getName());
+                }
             }
         }
 
@@ -859,9 +878,15 @@ public class FreeForAllGame extends Game {
                         }
                         reason += " - " + eventName;
 
-                        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(),
-                                String.format("clanleague addevent %s %d %s", killerGroup.getName(), totalPoints,
-                                        reason));
+                        if (killerGroup instanceof SelectedClanGroup selected) {
+                            var ref = selected.getRemoteClanRef();
+                            bridge.award(ref, totalPoints, reason,
+                                    LeaguePointsBridge.killKey(game, date, ref.getGroupId(), ref.getClanId(),
+                                            killerPlayer.getUniqueId(), LeaguePointsBridge.BATCH_KILL_VICTIM));
+                        } else {
+                            plugin.getLogger().warning(
+                                    "Skipping league points for non-selected-clan group: " + killerGroup.getName());
+                        }
 
                         if (gameLogger != null) {
                             int dmKills = kills - earlyKills;

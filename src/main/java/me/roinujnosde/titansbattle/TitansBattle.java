@@ -27,6 +27,7 @@ import me.roinujnosde.titansbattle.clans.ClanSelectMenu;
 import me.roinujnosde.titansbattle.clans.SelectedClanStore;
 import me.roinujnosde.titansbattle.dao.ConfigurationDao;
 import me.roinujnosde.titansbattle.games.Game;
+import me.roinujnosde.titansbattle.league.LeaguePointsBridge;
 import me.roinujnosde.titansbattle.hooks.discord.DiscordBot;
 import me.roinujnosde.titansbattle.hooks.discord.DiscordWebhook;
 import me.roinujnosde.titansbattle.hooks.papi.PlaceholderHook;
@@ -68,6 +69,7 @@ public final class TitansBattle extends JavaPlugin {
     private ConfigurationDao configurationDao;
     private PlaceholderHook placeholderHook;
     private @Nullable ClanSelectMenu clanSelectMenu;
+    private LeaguePointsBridge leaguePointsBridge;
 
     @Override
     public void onEnable() {
@@ -88,6 +90,7 @@ public final class TitansBattle extends JavaPlugin {
         databaseManager.setup();
 
         loadGroupsPlugin();
+        leaguePointsBridge = new LeaguePointsBridge(this);
 
         new CommandManager(this);
         listenerManager.registerGeneralListeners();
@@ -151,6 +154,10 @@ public final class TitansBattle extends JavaPlugin {
 
     public @Nullable ClanSelectMenu getClanSelectMenu() {
         return clanSelectMenu;
+    }
+
+    public @NotNull LeaguePointsBridge getLeaguePointsBridge() {
+        return leaguePointsBridge;
     }
 
     public void setClanSelectMenu(@Nullable ClanSelectMenu clanSelectMenu) {

@@ -8,9 +8,11 @@ import me.roinujnosde.titansbattle.managers.CommandManager;
 import me.roinujnosde.titansbattle.managers.GameManager;
 import me.roinujnosde.titansbattle.managers.GroupManager;
 import me.roinujnosde.titansbattle.managers.ClanLockManager;
+import me.roinujnosde.titansbattle.league.LeaguePointsBridge;
 import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Group;
 import me.roinujnosde.titansbattle.types.Kit;
+import me.roinujnosde.titansbattle.types.SelectedClanGroup;
 import me.roinujnosde.titansbattle.types.Warrior;
 import me.roinujnosde.titansbattle.utils.MessageUtils;
 import me.roinujnosde.titansbattle.utils.SoundUtils;
@@ -1210,8 +1212,17 @@ public abstract class BaseGame {
                 int points = getConfig().getMinigameKillTheKillerPoints();
                 if (killerGroup != null && points > 0) {
                     String reason = "Minigame Mate o Killer";
-                    Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(),
-                            String.format("clanleague addevent %s %d %s", killerGroup.getName(), points, reason));
+                    String game = getConfig().getName();
+                    String date = LeaguePointsBridge.leagueDate();
+                    if (killerGroup instanceof SelectedClanGroup selected) {
+                        var ref = selected.getRemoteClanRef();
+                        plugin.getLeaguePointsBridge().award(ref, points, reason,
+                                LeaguePointsBridge.ktkKey(game, date, ref.getGroupId(), ref.getClanId(),
+                                        killer.getUniqueId(), victim.getUniqueId()));
+                    } else {
+                        plugin.getLogger().warning(
+                                "Skipping league points for non-selected-clan group: " + killerGroup.getName());
+                    }
                     if (gameLogger != null) {
                         gameLogger.logLine("🟢 [MINIGAME] " + killer.getName() + " matou o Killer e rendeu " + points
                                 + " pts ao clã " + killerGroup.getName() + "!");

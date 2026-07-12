@@ -4,6 +4,7 @@ import me.roinujnosde.titansbattle.TitansBattle;
 import me.roinujnosde.titansbattle.events.GroupWinEvent;
 import me.roinujnosde.titansbattle.events.PlayerWinEvent;
 import me.roinujnosde.titansbattle.exceptions.CommandNotSupportedException;
+import me.roinujnosde.titansbattle.league.LeaguePointsBridge;
 import me.roinujnosde.titansbattle.types.*;
 import me.roinujnosde.titansbattle.utils.Helper;
 import me.roinujnosde.titansbattle.utils.SoundUtils;
@@ -431,6 +432,9 @@ public class EliminationTournamentGame extends Game {
             GameConfiguration config = getConfig();
             int killPoints = config.getLeaguePointsKill();
             String eventName = getEventNameForLeague();
+            String game = config.getName();
+            String date = LeaguePointsBridge.leagueDate();
+            LeaguePointsBridge bridge = plugin.getLeaguePointsBridge();
             if (killPoints > 0) {
                 for (Map.Entry<Warrior, Integer> entry : getKillsCount().entrySet()) {
                     Warrior killerWarrior = entry.getKey();
@@ -439,9 +443,16 @@ public class EliminationTournamentGame extends Game {
                         Group killerGroup = getGroup(killerWarrior);
                         if (killerGroup != null) {
                             int totalPoints = killPoints * kills;
-                            Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(),
-                                String.format("clanleague addevent %s %d %s", killerGroup.getName(), totalPoints, 
-                                    "Kills (" + kills + "x) - " + eventName));
+                            String reason = "Kills (" + kills + "x) - " + eventName;
+                            if (killerGroup instanceof SelectedClanGroup selected) {
+                                var ref = selected.getRemoteClanRef();
+                                bridge.award(ref, totalPoints, reason,
+                                        LeaguePointsBridge.killKey(game, date, ref.getGroupId(), ref.getClanId(),
+                                                killerWarrior.getUniqueId(), LeaguePointsBridge.BATCH_KILL_VICTIM));
+                            } else {
+                                plugin.getLogger().warning(
+                                        "Skipping league points for non-selected-clan group: " + killerGroup.getName());
+                            }
                         }
                     }
                 }
