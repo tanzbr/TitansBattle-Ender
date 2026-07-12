@@ -256,6 +256,10 @@ public final class TitansBattle extends JavaPlugin {
     }
 
     private void loadGroupsPlugin() {
+        if (!getConfigManager().getClanInstances().isEmpty()) {
+            setGroupManager(new SelectedClanGroupManager(this, getDatabaseManager().getSelectedClanStore()));
+            return;
+        }
         if (Bukkit.getPluginManager().getPlugin("SimpleClans") != null) {
             setGroupManager(new SimpleClansGroupManager(this));
         }
