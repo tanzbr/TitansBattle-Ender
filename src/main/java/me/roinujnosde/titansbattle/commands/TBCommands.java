@@ -471,6 +471,17 @@ public class TBCommands extends BaseCommand {
         sender.sendMessage("§eEspectadores atuais: " + list);
     }
 
+    @Subcommand("clan|selectclan")
+    @CommandPermission("titansbattle.clan")
+    @Description("{@@command.description.clan}")
+    public void selectClan(@NotNull Player sender) {
+        if (plugin.getClanSelectMenu() == null) {
+            sender.sendMessage(plugin.getLang("clan-select-unavailable"));
+            return;
+        }
+        plugin.getClanSelectMenu().open(sender);
+    }
+
     @Subcommand("clearclanhistory|cch")
     @CommandPermission("titansbattle.clearclanhistory")
     @CommandCompletion("@players")

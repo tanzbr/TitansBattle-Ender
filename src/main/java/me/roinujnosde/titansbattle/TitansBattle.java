@@ -23,6 +23,7 @@ package me.roinujnosde.titansbattle;
 
 import me.roinujnosde.titansbattle.challenges.Challenge;
 import me.roinujnosde.titansbattle.challenges.ChallengeRequest;
+import me.roinujnosde.titansbattle.clans.ClanSelectMenu;
 import me.roinujnosde.titansbattle.clans.SelectedClanStore;
 import me.roinujnosde.titansbattle.dao.ConfigurationDao;
 import me.roinujnosde.titansbattle.games.Game;
@@ -66,6 +67,7 @@ public final class TitansBattle extends JavaPlugin {
     private ListenerManager listenerManager;
     private ConfigurationDao configurationDao;
     private PlaceholderHook placeholderHook;
+    private @Nullable ClanSelectMenu clanSelectMenu;
 
     @Override
     public void onEnable() {
@@ -145,6 +147,14 @@ public final class TitansBattle extends JavaPlugin {
             return Optional.of(databaseManager.getSelectedClanStore());
         }
         return Optional.empty();
+    }
+
+    public @Nullable ClanSelectMenu getClanSelectMenu() {
+        return clanSelectMenu;
+    }
+
+    public void setClanSelectMenu(@Nullable ClanSelectMenu clanSelectMenu) {
+        this.clanSelectMenu = clanSelectMenu;
     }
 
     /**
@@ -266,6 +276,7 @@ public final class TitansBattle extends JavaPlugin {
     private void loadGroupsPlugin() {
         if (!getConfigManager().getClanInstances().isEmpty()) {
             setGroupManager(new SelectedClanGroupManager(this, getDatabaseManager().getSelectedClanStore()));
+            setClanSelectMenu(new ClanSelectMenu(this, null, getDatabaseManager().getSelectedClanStore()));
             return;
         }
         if (Bukkit.getPluginManager().getPlugin("SimpleClans") != null) {

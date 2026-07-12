@@ -20,6 +20,9 @@ public class ListenerManager {
         registerListener(new PlayerQuitListener(plugin), true);
         registerListener(new PlayerJoinListener(plugin), true);
         registerListener(new ItemsProtectionListener(plugin), true);
+        if (plugin.getClanSelectMenu() != null) {
+            registerListener(new ClanSelectMenuListener(plugin), true);
+        }
     }
 
     public void registerBattleListeners() {

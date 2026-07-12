@@ -43,6 +43,7 @@ permissions:
       titansbattle.challenge.group: true
       titansbattle.challenge.player: true
       titansbattle.challenge.accept: true
+      titansbattle.clan: true
   titansbattle.challenge.accept:
     default: false
   titansbattle.challenge.player:
@@ -90,3 +91,6 @@ permissions:
   titansbattle.clearclanhistory:
     description: "Allows clearing a player's clan history (removes clan-switch lock)"
     default: op
+  titansbattle.clan:
+    description: "Opens the clan selection menu"
+    default: false
