@@ -4,6 +4,7 @@ import me.clip.placeholderapi.PlaceholderAPIPlugin;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.clans.RemoteClanRef;
 import me.roinujnosde.titansbattle.games.Game;
 import me.roinujnosde.titansbattle.managers.DatabaseManager;
 import me.roinujnosde.titansbattle.types.Event;
@@ -70,6 +71,10 @@ public class TBExpansion extends PlaceholderExpansion {
                 "%titansbattle_player_damage_dealt%",
                 "%titansbattle_player_is_in_lobby%",
                 "%titansbattle_player_is_in_battle%",
+                "%titansbattle_selected_clan_name%",
+                "%titansbattle_selected_clan_tag%",
+                "%titansbattle_selected_clan_color_tag%",
+                "%titansbattle_selected_clan_group%",
                 // New: game-global placeholders
                 "%titansbattle_game_is_active%",
                 "%titansbattle_game_is_lobby%",
@@ -298,11 +303,22 @@ public class TBExpansion extends PlaceholderExpansion {
                 return currentGame
                         .filter(game -> game.isParticipant(warrior) || game.getCasualties().contains(warrior)
                                 || isSpectating(player, game))
-                        .map(game -> {
-                            Group group = warrior.getGroup();
-                            return group != null ? group.getName() : "";
-                        })
+                        .map(game -> getValidatedSelectedClan(player)
+                                .map(RemoteClanRef::getName)
+                                .orElseGet(() -> {
+                                    Group group = warrior.getGroup();
+                                    return group != null ? group.getName() : "";
+                                }))
                         .orElse("");
+
+            case "selected_clan_name":
+                return getValidatedSelectedClan(player).map(RemoteClanRef::getName).orElse("");
+            case "selected_clan_tag":
+                return getValidatedSelectedClan(player).map(RemoteClanRef::getTag).orElse("");
+            case "selected_clan_color_tag":
+                return getValidatedSelectedClan(player).map(RemoteClanRef::getColorTag).orElse("");
+            case "selected_clan_group":
+                return getValidatedSelectedClan(player).map(RemoteClanRef::getInstanceDisplayName).orElse("");
 
             case "player_group_remaining":
                 return currentGame
@@ -367,6 +383,11 @@ public class TBExpansion extends PlaceholderExpansion {
                 return valueOf(warrior.getTotalDeaths());
         }
         return null;
+    }
+
+    private Optional<RemoteClanRef> getValidatedSelectedClan(@NotNull OfflinePlayer player) {
+        return plugin.getSelectedClanStore()
+                .flatMap(store -> store.getValidated(player.getUniqueId()));
     }
 
     /**
