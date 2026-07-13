@@ -8,6 +8,12 @@ import me.roinujnosde.titansbattle.BaseGameConfiguration;
 import me.roinujnosde.titansbattle.TitansBattle;
 import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.challenges.ArenaConfiguration;
+import me.roinujnosde.titansbattle.clans.ClanInstanceQueryResult;
+import me.roinujnosde.titansbattle.clans.ClanInstanceRegistry;
+import me.roinujnosde.titansbattle.clans.ClanSyncResult;
+import me.roinujnosde.titansbattle.clans.ClanSyncService;
+import me.roinujnosde.titansbattle.clans.RemoteClanRef;
+import me.roinujnosde.titansbattle.clans.SelectedClanStore;
 import me.roinujnosde.titansbattle.dao.ConfigurationDao;
 import me.roinujnosde.titansbattle.exceptions.CommandNotSupportedException;
 import me.roinujnosde.titansbattle.games.FreeForAllGame;
@@ -30,6 +36,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -481,6 +488,106 @@ public class TBCommands extends BaseCommand {
             return;
         }
         plugin.getClanSelectMenu().open(sender);
+    }
+
+    @Subcommand("forceclan|openclan")
+    @CommandPermission("titansbattle.forceclan")
+    @CommandCompletion("@players")
+    @Description("{@@command.description.forceclan}")
+    public void forceClan(CommandSender sender, OnlinePlayer target) {
+        if (plugin.getClanSelectMenu() == null) {
+            sender.sendMessage(plugin.getLang("clan-select-unavailable"));
+            return;
+        }
+        Player player = target.getPlayer();
+        plugin.getClanSelectMenu().open(player);
+        sender.sendMessage(plugin.getLang("forceclan-opened", player.getName()));
+    }
+
+    @Subcommand("clansync|syncclan")
+    @CommandPermission("titansbattle.clansync")
+    @CommandCompletion("@players")
+    @Description("{@@command.description.clansync}")
+    public void clanSync(CommandSender sender, OnlinePlayer target) {
+        ClanInstanceRegistry registry = plugin.getClanInstanceRegistry();
+        SelectedClanStore store = plugin.getSelectedClanStore().orElse(null);
+        if (registry == null || store == null) {
+            sender.sendMessage(plugin.getLang("clan-sync-unavailable"));
+            return;
+        }
+
+        Player player = target.getPlayer();
+        UUID uuid = player.getUniqueId();
+        String playerName = player.getName();
+        ClanSyncService service = new ClanSyncService(registry, store);
+
+        sender.sendMessage(plugin.getLang("clan-sync-running", playerName));
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            ClanSyncResult result = service.resync(uuid, playerName);
+            Bukkit.getScheduler().runTask(plugin, () -> sendClanSyncReport(sender, player, result));
+        });
+    }
+
+    private void sendClanSyncReport(@NotNull CommandSender sender,
+                                    @NotNull Player target,
+                                    @NotNull ClanSyncResult result) {
+        sender.sendMessage(plugin.getLang("clan-sync-header", result.getPlayerName(), result.getPlayerUuid()));
+        for (ClanInstanceQueryResult instanceResult : result.getInstanceResults()) {
+            if (instanceResult.isSuccess()) {
+                String tags = instanceResult.getClans().stream()
+                        .map(RemoteClanRef::getTag)
+                        .collect(Collectors.joining(", "));
+                if (tags.isEmpty()) {
+                    tags = "-";
+                }
+                sender.sendMessage(plugin.getLang(
+                        "clan-sync-instance-ok",
+                        instanceResult.getGroupId(),
+                        instanceResult.getClans().size(),
+                        tags));
+            } else {
+                sender.sendMessage(plugin.getLang(
+                        "clan-sync-instance-error",
+                        instanceResult.getGroupId(),
+                        instanceResult.getErrorMessage()));
+            }
+        }
+
+        switch (result.getOutcome()) {
+            case CLEARED:
+                sender.sendMessage(plugin.getLang("clan-sync-result-cleared"));
+                break;
+            case AUTO_SELECTED:
+            case SELECTED:
+                RemoteClanRef selected = result.getCurrentSelection().orElseThrow();
+                sender.sendMessage(plugin.getLang(
+                        "clan-sync-result-selected",
+                        selected.getName(),
+                        selected.getGroupId(),
+                        selected.getClanId()));
+                if (target.isOnline()) {
+                    target.sendMessage(plugin.getLang(
+                            "clan-select-selected",
+                            selected.getName(),
+                            selected.getTag()));
+                }
+                break;
+            case UNCHANGED:
+                RemoteClanRef unchanged = result.getCurrentSelection().orElseThrow();
+                sender.sendMessage(plugin.getLang(
+                        "clan-sync-result-unchanged",
+                        unchanged.getName(),
+                        unchanged.getGroupId(),
+                        unchanged.getClanId()));
+                break;
+            case PENDING:
+                sender.sendMessage(plugin.getLang("clan-sync-result-pending", result.getTotalRemoteClans()));
+                break;
+            case NONE:
+            default:
+                sender.sendMessage(plugin.getLang("clan-sync-result-none"));
+                break;
+        }
     }
 
     @Subcommand("clearclanhistory|cch")

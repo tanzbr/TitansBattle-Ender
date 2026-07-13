@@ -9,9 +9,11 @@ import me.roinujnosde.titansbattle.types.SelectedClanGroup;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -42,7 +44,7 @@ class SelectedClanGroupManagerTest {
         TitansBattle plugin = pluginWithDatabase();
         UUID player = UUID.randomUUID();
         RemoteClanRef ref = new RemoteClanRef("survival", 1L, "sv", "sv", "SurvClan", "Survival");
-        when(store.get(player)).thenReturn(Optional.of(ref));
+        when(store.getValidated(player)).thenReturn(Optional.of(ref));
 
         SelectedClanGroupManager gm = new SelectedClanGroupManager(plugin, store);
         Group group = gm.getGroup(player);
@@ -59,7 +61,7 @@ class SelectedClanGroupManagerTest {
         SelectedClanStore store = mock(SelectedClanStore.class);
         TitansBattle plugin = pluginWithDatabase();
         UUID player = UUID.randomUUID();
-        when(store.get(player)).thenReturn(Optional.empty());
+        when(store.getValidated(player)).thenReturn(Optional.empty());
 
         SelectedClanGroupManager gm = new SelectedClanGroupManager(plugin, store);
         assertNull(gm.getGroup(player));
@@ -79,6 +81,26 @@ class SelectedClanGroupManagerTest {
         assertEquals(2, groups.size());
         assertTrue(groups.stream().anyMatch(g -> "survival:1".equals(g.getId())));
         assertTrue(groups.stream().anyMatch(g -> "oneblock:2".equals(g.getId())));
+    }
+
+    @Test
+    void buildStringFromUsesClanTagNotLockKey() {
+        SelectedClanStore store = mock(SelectedClanStore.class);
+        RemoteClanRef surv = new RemoteClanRef("survival", 1L, "TnT", "TnT", "Titans", "Survival");
+        RemoteClanRef ob = new RemoteClanRef("oneblock", 2L, "KoL", "KoL", "Kings", "OneBlock");
+        Group survGroup = new SelectedClanGroup(surv, new GroupData(), store);
+        Group obGroup = new SelectedClanGroup(ob, new GroupData(), store);
+
+        List<String> displayNames = List.of(survGroup, obGroup).stream()
+                .filter(Objects::nonNull)
+                .map(Group::getUniqueName)
+                .collect(Collectors.toList());
+
+        assertEquals(List.of("TnT", "KoL"), displayNames);
+        assertNotEquals("survival:1", survGroup.getUniqueName());
+        assertNotEquals("oneblock:2", obGroup.getUniqueName());
+        assertEquals("survival:1", survGroup.getId());
+        assertEquals("oneblock:2", obGroup.getId());
     }
 
     @Test

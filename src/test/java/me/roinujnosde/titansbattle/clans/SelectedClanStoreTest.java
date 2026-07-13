@@ -3,6 +3,7 @@ package me.roinujnosde.titansbattle.clans;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -79,6 +80,38 @@ class SelectedClanStoreTest {
         SelectedClanStore store = new SelectedClanStore(repo, registry);
         store.setup();
         assertEquals(ref, store.getValidated(player).orElseThrow());
+    }
+
+    @Test
+    void getValidatedAutoSelectsWhenPlayerHasSingleClan() {
+        InMemoryRepo repo = new InMemoryRepo();
+        UUID player = UUID.randomUUID();
+        RemoteClanRef ref = new RemoteClanRef("survival", 1L, "sv", "sv", "Surv", "Survival");
+        ClanInstanceRegistry registry = mock(ClanInstanceRegistry.class);
+        when(registry.listClans(player)).thenReturn(List.of(ref));
+
+        SelectedClanStore store = new SelectedClanStore(repo, registry);
+        store.setup();
+
+        assertEquals(ref, store.getValidated(player).orElseThrow());
+        assertEquals(ref, store.get(player).orElseThrow());
+        assertEquals(ref, repo.find(player).orElseThrow());
+    }
+
+    @Test
+    void getValidatedDoesNotAutoSelectWhenPlayerHasMultipleClans() {
+        InMemoryRepo repo = new InMemoryRepo();
+        UUID player = UUID.randomUUID();
+        RemoteClanRef surv = new RemoteClanRef("survival", 1L, "sv", "sv", "Surv", "Survival");
+        RemoteClanRef ob = new RemoteClanRef("oneblock", 2L, "ob", "ob", "OB", "OneBlock");
+        ClanInstanceRegistry registry = mock(ClanInstanceRegistry.class);
+        when(registry.listClans(player)).thenReturn(List.of(surv, ob));
+
+        SelectedClanStore store = new SelectedClanStore(repo, registry);
+        store.setup();
+
+        assertTrue(store.getValidated(player).isEmpty());
+        assertTrue(store.get(player).isEmpty());
     }
 
     private static final class InMemoryRepo implements SelectedClanRepository {

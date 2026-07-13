@@ -202,7 +202,7 @@ public class JoinGameListener extends TBListener {
 
     private void cancelWithMessage(PlayerJoinGameEvent event, String key, Object... args) {
         Player player = event.getPlayer();
-        String message = event.getGame().getLang(key, args);
+        var message = plugin.getLangComponent(key, event.getGame(), args);
 
         player.sendMessage(message);
         event.setCancelled(true);

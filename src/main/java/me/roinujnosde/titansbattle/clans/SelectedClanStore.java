@@ -5,6 +5,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,18 +39,30 @@ public final class SelectedClanStore {
 
     public @NotNull Optional<RemoteClanRef> getValidated(@NotNull UUID playerUuid) {
         Optional<RemoteClanRef> selection = get(playerUuid);
-        if (selection.isEmpty()) {
-            return Optional.empty();
-        }
-        if (registry == null) {
-            return selection;
-        }
-        RemoteClanRef ref = selection.get();
-        if (!registry.isMember(playerUuid, ref.getGroupId(), ref.getClanId())) {
+        if (selection.isPresent()) {
+            if (registry == null) {
+                return selection;
+            }
+            RemoteClanRef ref = selection.get();
+            if (registry.isMember(playerUuid, ref.getGroupId(), ref.getClanId())) {
+                return selection;
+            }
             clear(playerUuid);
+        }
+        return autoSelectSingleClan(playerUuid);
+    }
+
+    private @NotNull Optional<RemoteClanRef> autoSelectSingleClan(@NotNull UUID playerUuid) {
+        if (registry == null) {
             return Optional.empty();
         }
-        return selection;
+        List<RemoteClanRef> clans = registry.listClans(playerUuid);
+        if (clans.size() != 1) {
+            return Optional.empty();
+        }
+        RemoteClanRef ref = clans.get(0);
+        set(playerUuid, ref);
+        return Optional.of(ref);
     }
 
     public void set(@NotNull UUID playerUuid, @NotNull RemoteClanRef ref) {

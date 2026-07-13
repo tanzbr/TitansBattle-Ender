@@ -26,13 +26,17 @@ final class ClanInstanceQuery {
         String query = "SELECT c.id, c.tag, c.color_tag, c.name"
                        + " FROM `" + tablePrefix + "players` p"
                        + " INNER JOIN `" + tablePrefix + "clans` c ON p.tag = c.tag"
-                       + " WHERE p.uuid = ?"
+                       + " WHERE (p.uuid = ? OR p.uuid = ?)"
                        + " AND p.tag IS NOT NULL"
                        + " AND p.tag <> ''";
         if (filterByClanId) {
             query += " AND c.id = ?";
         }
         return query;
+    }
+
+    static @NotNull String uuidWithoutDashes(@NotNull UUID playerUuid) {
+        return playerUuid.toString().replace("-", "");
     }
 
     static @NotNull List<RemoteClanRef> query(@NotNull ClanInstanceDefinition def,
@@ -44,8 +48,9 @@ final class ClanInstanceQuery {
         try (Connection connection = DriverManager.getConnection(url, def.getUsername(), def.getPassword());
              PreparedStatement statement = connection.prepareStatement(sql(def.getTablePrefix(), filterByClanId))) {
             statement.setString(1, playerUuid.toString());
+            statement.setString(2, uuidWithoutDashes(playerUuid));
             if (filterByClanId) {
-                statement.setLong(2, clanId);
+                statement.setLong(3, clanId);
             }
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {

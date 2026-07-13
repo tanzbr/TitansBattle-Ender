@@ -8,6 +8,7 @@ import me.roinujnosde.titansbattle.hooks.discord.DiscordAnnounces;
 import me.roinujnosde.titansbattle.league.LeaguePointsBridge;
 import me.roinujnosde.titansbattle.managers.GroupManager;
 import me.roinujnosde.titansbattle.types.*;
+import me.roinujnosde.titansbattle.util.MessageUtil;
 import me.roinujnosde.titansbattle.utils.Helper;
 import me.roinujnosde.titansbattle.utils.SoundUtils;
 import org.bukkit.Bukkit;
@@ -81,6 +82,7 @@ public class FreeForAllGame extends Game {
     private final Set<Location> deathmatchProtectedCageBlocks = new HashSet<>();
     private @Nullable Location lobbyCageSpawn;
     private @Nullable Location deathmatchCageSpawn;
+    private @Nullable Kit selectedRandomKit;
 
     private static class EliminationRecord {
         final Group group;
@@ -516,7 +518,21 @@ public class FreeForAllGame extends Game {
         getPlayerParticipantsStream().forEach(player -> player.sendTitle(title, subtitle, 0, 10, 0));
     }
 
+    @Override
+    protected void setKit(@NotNull Warrior warrior) {
+        if (getConfig().isRandomKitsEnabled() && selectedRandomKit != null) {
+            Player player = warrior.toOnlinePlayer();
+            if (player != null) {
+                Kit.clearInventory(player);
+                selectedRandomKit.set(player);
+            }
+            return;
+        }
+        super.setKit(warrior);
+    }
+
     private void applyRandomKit(@NotNull Kit kit) {
+        selectedRandomKit = kit;
         for (Warrior warrior : getCurrentFighters()) {
             Player player = warrior.toOnlinePlayer();
             if (player == null) {
@@ -1036,6 +1052,7 @@ public class FreeForAllGame extends Game {
         lobbyCageSpawn = null;
         deathmatchCageSpawn = null;
         deathmatchStarted = false;
+        selectedRandomKit = null;
         if (getConfig().isRandomKitsEnabled()) {
             getPlayerParticipantsStream().forEach(Kit::clearInventory);
         }
@@ -1063,6 +1080,7 @@ public class FreeForAllGame extends Game {
         lobbyCageSpawn = null;
         deathmatchCageSpawn = null;
         deathmatchStarted = false;
+        selectedRandomKit = null;
         if (getConfig().isRandomKitsEnabled()) {
             getPlayerParticipantsStream().forEach(Kit::clearInventory);
         }
@@ -1103,7 +1121,7 @@ public class FreeForAllGame extends Game {
         String title = getConfig().getDeathmatchBossbarTitle();
         if (title != null && !title.isEmpty()) {
             deathmatchBossBar = Bukkit.createBossBar(
-                    ChatColor.translateAlternateColorCodes('&', title),
+                    MessageUtil.toLegacy(MessageUtil.parse(title)),
                     BarColor.RED,
                     BarStyle.SOLID);
             for (Warrior warrior : targets) {

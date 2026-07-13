@@ -4,9 +4,9 @@ import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.BaseGameConfiguration;
 import me.roinujnosde.titansbattle.TitansBattle;
 import me.roinujnosde.titansbattle.managers.DatabaseManager;
-import me.roinujnosde.titansbattle.managers.GroupManager;
+import me.roinujnosde.titansbattle.types.Group;
 import me.roinujnosde.titansbattle.types.Warrior;
-import org.bukkit.entity.Entity;
+import me.roinujnosde.titansbattle.utils.Helper;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -14,6 +14,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 public class EntityDamageListener extends TBListener {
 
@@ -43,10 +44,7 @@ public class EntityDamageListener extends TBListener {
             event.setCancelled(true);
             return;
         }
-        Player attacker = null;
-        if (event.getDamageSource().getCausingEntity() instanceof Player) {
-            attacker = (Player) event.getDamageSource().getCausingEntity();
-        }
+        Player attacker = resolveAttacker(event);
         if (attacker != null || event instanceof EntityDamageByEntityEvent) {
             processEntityDamageEvent(event, defender, attacker, game);
         }
@@ -57,10 +55,7 @@ public class EntityDamageListener extends TBListener {
         if (!(event.getEntity() instanceof Player)) {
             return;
         }
-        Player attacker = null;
-        if (event.getDamageSource().getCausingEntity() instanceof Player) {
-            attacker = (Player) event.getDamageSource().getCausingEntity();
-        }
+        Player attacker = resolveAttacker(event);
         if (attacker != null) {
             Player defender = (Player) event.getEntity();
             BaseGame game = plugin.getBaseGameFrom(defender);
@@ -94,13 +89,31 @@ public class EntityDamageListener extends TBListener {
             return;
         }
 
-        GroupManager groupManager = TitansBattle.getInstance().getGroupManager();
-        if (groupManager != null) {
-            if (defender.getUniqueId().equals(attacker.getUniqueId())) {
-                return;
-            }
-            event.setCancelled(groupManager.sameGroup(defender.getUniqueId(), attacker.getUniqueId()));
+        if (defender.getUniqueId().equals(attacker.getUniqueId())) {
+            return;
         }
+        Warrior attackerWarrior = dm.getWarrior(attacker);
+        Warrior defenderWarrior = dm.getWarrior(defender);
+        Group attackerGroup = game.getGroup(attackerWarrior);
+        Group defenderGroup = game.getGroup(defenderWarrior);
+        if (attackerGroup != null && attackerGroup.equals(defenderGroup)) {
+            event.setCancelled(true);
+        }
+    }
+
+    private @Nullable Player resolveAttacker(@NotNull EntityDamageEvent event) {
+        Player attacker = Helper.getPlayerAttackerOrKiller(event.getDamageSource().getCausingEntity());
+        if (attacker != null) {
+            return attacker;
+        }
+        attacker = Helper.getPlayerAttackerOrKiller(event.getDamageSource().getDirectEntity());
+        if (attacker != null) {
+            return attacker;
+        }
+        if (event instanceof EntityDamageByEntityEvent) {
+            return Helper.getPlayerAttackerOrKiller(((EntityDamageByEntityEvent) event).getDamager());
+        }
+        return null;
     }
 
     private boolean isDamageTypeAllowed(EntityDamageEvent event, BaseGame game) {

@@ -8,6 +8,7 @@ import me.roinujnosde.titansbattle.types.GroupData;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -63,6 +64,24 @@ class SelectedClanJoinGateTest {
         Group group = manager.getGroup(player);
         assertNotNull(group);
         assertEquals("survival:1", group.getId());
+    }
+
+    @Test
+    void singleClanAutoSelectsOnJoinValidation() {
+        InMemoryRepo repo = new InMemoryRepo();
+        UUID player = UUID.randomUUID();
+        RemoteClanRef ref = new RemoteClanRef("survival", 1L, "sv", "sv", "Surv", "Survival");
+        ClanInstanceRegistry registry = mock(ClanInstanceRegistry.class);
+        when(registry.listClans(player)).thenReturn(List.of(ref));
+        SelectedClanStore store = new SelectedClanStore(repo, registry);
+        store.setup();
+        SelectedClanGroupManager manager = managerFor(store);
+
+        Group group = manager.getGroup(player);
+
+        assertNotNull(group);
+        assertEquals("survival:1", group.getId());
+        assertEquals(ref, store.get(player).orElseThrow());
     }
 
     private static void applyJoinValidation(SelectedClanStore store, UUID playerUuid) {

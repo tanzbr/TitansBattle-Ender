@@ -36,14 +36,27 @@ public final class ClanInstanceRegistry {
 
     public @NotNull List<RemoteClanRef> listClans(@NotNull UUID playerUuid) {
         List<RemoteClanRef> merged = new ArrayList<>();
-        for (ClanInstanceDefinition instance : instances) {
-            try {
-                merged.addAll(executor.query(instance, playerUuid));
-            } catch (Exception ex) {
-                log.accept("Failed to query clan instance '" + instance.getGroupId() + "': " + ex.getMessage());
+        for (ClanInstanceQueryResult result : listClansPerInstance(playerUuid)) {
+            if (result.isSuccess()) {
+                merged.addAll(result.getClans());
             }
         }
         return merged;
+    }
+
+    public @NotNull List<ClanInstanceQueryResult> listClansPerInstance(@NotNull UUID playerUuid) {
+        List<ClanInstanceQueryResult> results = new ArrayList<>();
+        for (ClanInstanceDefinition instance : instances) {
+            try {
+                results.add(ClanInstanceQueryResult.success(
+                        instance.getGroupId(), executor.query(instance, playerUuid)));
+            } catch (Exception ex) {
+                String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                log.accept("Failed to query clan instance '" + instance.getGroupId() + "': " + message);
+                results.add(ClanInstanceQueryResult.failure(instance.getGroupId(), message));
+            }
+        }
+        return results;
     }
 
     public boolean isMember(@NotNull UUID playerUuid, @NotNull String groupId, long clanId) {

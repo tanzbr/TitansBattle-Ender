@@ -14,10 +14,20 @@ import me.roinujnosde.titansbattle.types.Group;
 import me.roinujnosde.titansbattle.types.Kit;
 import me.roinujnosde.titansbattle.types.SelectedClanGroup;
 import me.roinujnosde.titansbattle.types.Warrior;
+import me.roinujnosde.titansbattle.util.MessageUtil;
 import me.roinujnosde.titansbattle.utils.MessageUtils;
 import me.roinujnosde.titansbattle.utils.SoundUtils;
 import me.roinujnosde.titansbattle.utils.GameLogger;
-import org.bukkit.*;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.World;
+import org.bukkit.WorldBorder;
+import org.bukkit.boss.BossBar;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -422,7 +432,7 @@ public abstract class BaseGame {
         return groups;
     }
 
-    protected @Nullable Group getGroup(@NotNull Warrior warrior) {
+    public @Nullable Group getGroup(@NotNull Warrior warrior) {
         return groups.get(warrior);
     }
 
@@ -449,28 +459,23 @@ public abstract class BaseGame {
     }
 
     public void discordAnnounce(@NotNull String key, Object... args) {
-        plugin.sendDiscordMessage(getLang(key, args));
+        plugin.sendDiscordMessage(MessageUtil.toPlain(plugin.getLangComponent(key, this, args)));
     }
 
     public void broadcast(@Nullable String message, Object... args) {
         if (message == null || message.isEmpty()) {
             return;
         }
-        message = MessageFormat.format(message, args);
-        if (message.startsWith("!!broadcast")) {
-            // Remove !!broadcast prefix
-            String cleanMessage = message.replace("!!broadcast", "").trim();
-
-            // Convert \n to ;; for pbc command
+        String formatted = MessageFormat.format(message, args);
+        if (formatted.startsWith("!!broadcast")) {
+            String cleanMessage = formatted.substring("!!broadcast".length());
             String pbcMessage = cleanMessage.replace("\n", ";;");
-
-            // Sync message to all gamemodes, except lobby and events
             Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "pbc msg all-gamemodes " + pbcMessage);
-
-            Bukkit.broadcastMessage(cleanMessage);
+            Bukkit.getServer().sendMessage(MessageUtil.parse(cleanMessage));
         } else {
+            Component component = MessageUtil.parse(formatted);
             for (Warrior warrior : getParticipants()) {
-                warrior.sendMessage(message);
+                warrior.sendMessage(component);
             }
         }
     }
@@ -1152,7 +1157,7 @@ public abstract class BaseGame {
 
         String bossbarText = getLang("minigame_kill_the_killer_bossbar", target.getName(),
                 getConfig().getMinigameKillTheKillerPoints(), formatTime(killTheKillerTimeLeft));
-        this.killTheKillerBossBar = Bukkit.createBossBar(ChatColor.translateAlternateColorCodes('&', bossbarText),
+        this.killTheKillerBossBar = Bukkit.createBossBar(bossbarText,
                 org.bukkit.boss.BarColor.RED, org.bukkit.boss.BarStyle.SOLID);
 
         getPlayerParticipantsStream().forEach(participant -> killTheKillerBossBar.addPlayer(participant));
@@ -1174,9 +1179,8 @@ public abstract class BaseGame {
                 endKillTheKiller(false);
                 return;
             }
-            killTheKillerBossBar.setTitle(ChatColor.translateAlternateColorCodes('&',
-                    getLang("minigame_kill_the_killer_bossbar", killTheKillerTarget.getName(),
-                            getConfig().getMinigameKillTheKillerPoints(), formatTime(killTheKillerTimeLeft))));
+            killTheKillerBossBar.setTitle(getLang("minigame_kill_the_killer_bossbar", killTheKillerTarget.getName(),
+                    getConfig().getMinigameKillTheKillerPoints(), formatTime(killTheKillerTimeLeft)));
         }, 20L, 20L);
         addTask(this.killTheKillerTimerTask);
     }

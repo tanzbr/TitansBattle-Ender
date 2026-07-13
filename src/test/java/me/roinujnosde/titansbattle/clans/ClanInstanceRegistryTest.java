@@ -43,6 +43,30 @@ class ClanInstanceRegistryTest {
         assertFalse(registry.isMember(player, "oneblock", 1L));
     }
 
+    @Test
+    void listClansPerInstanceReportsFailuresWithoutBlockingOthers() {
+        ClanInstanceDefinition survival = def("survival", "Survival");
+        ClanInstanceDefinition broken = def("broken", "Broken");
+        ClanInstanceRegistry.ClanSqlExecutor executor = (def, uuid) -> {
+            if (def.getGroupId().equals("broken")) {
+                throw new RuntimeException("db down");
+            }
+            return List.of(new RemoteClanRef("survival", 1L, "sv", "sv", "SurvClan", "Survival"));
+        };
+        ClanInstanceRegistry registry = new ClanInstanceRegistry(
+                List.of(survival, broken), executor, msg -> {});
+
+        List<ClanInstanceQueryResult> results = registry.listClansPerInstance(UUID.randomUUID());
+        assertEquals(2, results.size());
+        assertTrue(results.stream().anyMatch(r -> r.getGroupId().equals("survival") && r.isSuccess()));
+        assertTrue(results.stream().anyMatch(r -> r.getGroupId().equals("broken") && !r.isSuccess()));
+        assertEquals("db down", results.stream()
+                .filter(r -> r.getGroupId().equals("broken"))
+                .findFirst()
+                .orElseThrow()
+                .getErrorMessage());
+    }
+
     private static ClanInstanceDefinition def(String id, String name) {
         return new ClanInstanceDefinition(id, name, "sc_", "localhost", 3306, "db", "u", "p");
     }

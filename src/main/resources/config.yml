@@ -63,7 +63,7 @@ sounds:
   teleport: "ENTITY_ENDERMAN_TELEPORT"
   victory: "UI_TOAST_CHALLENGE_COMPLETE"
   enemy_death: "ENTITY_WOLF_GROWL"
-  ally_death: "ENTITY_WOLF_HOWL"
+  ally_death: "ENTITY_WOLF_WHINE"
   border: "ENTITY_GHAST_SCREAM"
 
 #Date format used on /tb winners command

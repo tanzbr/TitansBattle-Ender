@@ -37,9 +37,10 @@ import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Kit;
 import me.roinujnosde.titansbattle.types.Prizes;
 import me.roinujnosde.titansbattle.types.Warrior;
+import me.roinujnosde.titansbattle.util.MessageUtil;
+import net.kyori.adventure.text.Component;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.serialization.ConfigurationSerialization;
 import org.bukkit.entity.Player;
@@ -48,7 +49,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.text.MessageFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.logging.Level;
@@ -212,6 +212,20 @@ public final class TitansBattle extends JavaPlugin {
         return placeholderHook;
     }
 
+    public @Nullable String resolveLangTemplate(@NotNull String path, @Nullable FileConfiguration config) {
+        if (config != null) {
+            String language = config.getString("language." + path);
+            if (language != null) {
+                return language;
+            }
+        }
+        String language = getLanguageManager().getConfig().getString(path);
+        if (language != null) {
+            return language;
+        }
+        return getLanguageManager().getEnglishLanguageFile().getString(path, "<MISSING KEY: " + path + ">");
+    }
+
     /**
      * Returns the language for the path on the config
      *
@@ -220,15 +234,22 @@ public final class TitansBattle extends JavaPlugin {
      * @return the language from the config, with its color codes (&) translated
      */
     public @NotNull String getLang(@NotNull String path, @Nullable FileConfiguration config, Object... args) {
-        String language = null;
-        if (config != null) {
-            language = config.getString("language." + path);
+        return MessageUtil.formatAndToLegacy(resolveLangTemplate(path, config), args);
+    }
+
+    public @NotNull Component getLangComponent(@NotNull String path, @Nullable FileConfiguration config, Object... args) {
+        return MessageUtil.formatAndParse(resolveLangTemplate(path, config), args);
+    }
+
+    public @NotNull Component getLangComponent(@NotNull String path, Object... args) {
+        return getLangComponent(path, (FileConfiguration) null, args);
+    }
+
+    public @NotNull Component getLangComponent(@NotNull String path, @Nullable BaseGame game, Object... args) {
+        if (game == null) {
+            return getLangComponent(path, (FileConfiguration) null, args);
         }
-        if (language == null) {
-            language = getLanguageManager().getConfig().getString(path,
-                    getLanguageManager().getEnglishLanguageFile().getString(path, "<MISSING KEY: " + path + ">"));
-        }
-        return ChatColor.translateAlternateColorCodes('&', MessageFormat.format(language, args));
+        return getLangComponent(path, game.getConfig().getFileConfiguration(), args);
     }
 
     public String getLang(@NotNull String path, Object... args) {
@@ -309,7 +330,10 @@ public final class TitansBattle extends JavaPlugin {
             String url = getConfig().getString("discord_webhook_url");
             if (url != null && !url.isEmpty()) {
                 DiscordWebhook webhook = new DiscordWebhook(url);
-                webhook.setContent(message.replace("§", "&"));
+                String content = MessageUtil.looksLikeMiniMessage(message)
+                        ? MessageUtil.toPlain(MessageUtil.parse(message))
+                        : message.replace("§", "&");
+                webhook.setContent(content);
                 try {
                     webhook.execute();
                 } catch (IOException e) {

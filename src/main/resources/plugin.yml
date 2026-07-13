@@ -31,6 +31,7 @@ permissions:
       titansbattle.addplayer: true
       titansbattle.setwinner: true
       titansbattle.clearclanhistory: true
+      titansbattle.clansync: true
   titansbattle.player:
     description: "Gives access to player commands"
     default: false
@@ -95,3 +96,9 @@ permissions:
   titansbattle.clan:
     description: "Opens the clan selection menu"
     default: false
+  titansbattle.forceclan:
+    description: "Forces the clan selection menu open for another player"
+    default: op
+  titansbattle.clansync:
+    description: "Forces clan membership revalidation and reports diagnostics"
+    default: op

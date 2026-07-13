@@ -1,6 +1,8 @@
 package me.roinujnosde.titansbattle.clans;
 
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.util.MessageUtil;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -58,7 +60,7 @@ public final class ClanSelectMenu {
             ClanInstanceRegistry registry = resolveRegistry();
             if (registry == null) {
                 Bukkit.getScheduler().runTask(plugin,
-                        () -> player.sendMessage(plugin.getLang("clan-select-unavailable")));
+                        () -> player.sendMessage(plugin.getLangComponent("clan-select-unavailable")));
                 return;
             }
             List<RemoteClanRef> clans = registry.listClans(player.getUniqueId());
@@ -75,13 +77,23 @@ public final class ClanSelectMenu {
             return;
         }
         if (clans.isEmpty()) {
-            player.sendMessage(plugin.getLang("clan-select-empty"));
+            player.sendMessage(plugin.getLangComponent("clan-select-empty"));
+            return;
+        }
+        if (clans.size() == 1) {
+            RemoteClanRef clan = clans.get(0);
+            Optional<RemoteClanRef> current = store.get(player.getUniqueId());
+            if (current.filter(clan::equals).isEmpty()) {
+                store.set(player.getUniqueId(), clan);
+                player.sendMessage(plugin.getLangComponent("clan-select-selected", clan.getName(), clan.getTag()));
+            }
             return;
         }
         Optional<RemoteClanRef> selected = store.getValidated(player.getUniqueId());
         Map<Integer, RemoteClanRef> slotMap = mapSlots(clans);
         Holder holder = new Holder(player.getUniqueId(), slotMap);
-        Inventory inventory = Bukkit.createInventory(holder, INVENTORY_SIZE, plugin.getLang("clan-select-title"));
+        Inventory inventory = Bukkit.createInventory(holder, INVENTORY_SIZE,
+                plugin.getLangComponent("clan-select-title"));
         holder.setInventory(inventory);
         for (Map.Entry<Integer, RemoteClanRef> entry : slotMap.entrySet()) {
             inventory.setItem(entry.getKey(), createClanItem(entry.getValue(), selected));
@@ -106,14 +118,14 @@ public final class ClanSelectMenu {
         if (meta == null) {
             return item;
         }
-        meta.setDisplayName(buildDisplayName(ref));
-        List<String> lore = new ArrayList<>();
-        lore.add(ChatColor.GRAY + ref.getName());
-        lore.add(ChatColor.DARK_GRAY + ref.getGroupId());
+        meta.displayName(MessageUtil.parse(buildDisplayName(ref)));
+        List<Component> lore = new ArrayList<>();
+        lore.add(MessageUtil.parse("&7" + ref.getName()));
+        lore.add(MessageUtil.parse("&8" + ref.getGroupId()));
         if (selected.isPresent() && selected.get().equals(ref)) {
-            lore.add(plugin.getLang("clan-select-selected-marker"));
+            lore.add(plugin.getLangComponent("clan-select-selected-marker"));
         }
-        meta.setLore(lore);
+        meta.lore(lore);
         item.setItemMeta(meta);
         return item;
     }

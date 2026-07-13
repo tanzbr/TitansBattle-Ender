@@ -5,7 +5,10 @@ import me.roinujnosde.titansbattle.clans.ClanSelectMenu;
 import me.roinujnosde.titansbattle.clans.RemoteClanRef;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
 import org.jetbrains.annotations.NotNull;
 
 public final class ClanSelectMenuListener extends TBListener {
@@ -14,12 +17,13 @@ public final class ClanSelectMenuListener extends TBListener {
         super(plugin);
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInventoryClick(@NotNull InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        if (!(event.getInventory().getHolder() instanceof ClanSelectMenu.Holder holder)) {
+        Inventory topInventory = event.getView().getTopInventory();
+        if (!(topInventory.getHolder() instanceof ClanSelectMenu.Holder holder)) {
             return;
         }
         event.setCancelled(true);
@@ -27,16 +31,22 @@ public final class ClanSelectMenuListener extends TBListener {
         if (menu == null || !holder.getPlayerUuid().equals(player.getUniqueId())) {
             return;
         }
-        if (event.getClickedInventory() == null
-                || event.getClickedInventory().getHolder() != holder) {
+        if (event.getClickedInventory() != topInventory) {
             return;
         }
-        RemoteClanRef ref = holder.getClanAt(event.getSlot());
+        RemoteClanRef ref = holder.getClanAt(event.getRawSlot());
         if (ref == null) {
             return;
         }
         menu.getStore().set(player.getUniqueId(), ref);
         player.closeInventory();
-        player.sendMessage(plugin.getLang("clan-select-selected", ref.getName(), ref.getTag()));
+        player.sendMessage(plugin.getLangComponent("clan-select-selected", ref.getName(), ref.getTag()));
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryDrag(@NotNull InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof ClanSelectMenu.Holder) {
+            event.setCancelled(true);
+        }
     }
 }

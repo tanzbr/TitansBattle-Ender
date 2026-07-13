@@ -10,6 +10,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -32,7 +33,7 @@ public class SelectedClanGroupManager extends GroupManager {
 
     @Override
     public @Nullable Group getGroup(@NotNull UUID uuid) {
-        return store.get(uuid).map(this::toGroup).orElse(null);
+        return store.getValidated(uuid).map(this::toGroup).orElse(null);
     }
 
     @Override
@@ -44,7 +45,10 @@ public class SelectedClanGroupManager extends GroupManager {
 
     @Override
     public @NotNull String buildStringFrom(@NotNull Collection<Group> groups) {
-        return Helper.buildStringFrom(groups.stream().map(Group::getId).collect(Collectors.toList()));
+        return Helper.buildStringFrom(groups.stream()
+                .filter(Objects::nonNull)
+                .map(Group::getUniqueName)
+                .collect(Collectors.toList()));
     }
 
     private @NotNull SelectedClanGroup toGroup(@NotNull RemoteClanRef ref) {
