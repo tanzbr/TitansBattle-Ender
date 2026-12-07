@@ -4,7 +4,7 @@ import me.roinujnosde.titansbattle.TitansBattle;
 import me.roinujnosde.titansbattle.commands.TBCommands;
 import me.roinujnosde.titansbattle.events.GroupWinEvent;
 import me.roinujnosde.titansbattle.events.PlayerWinEvent;
-import me.roinujnosde.titansbattle.hooks.discord.DiscordAnnounces;
+import me.roinujnosde.titansbattle.hooks.discord.EsterBridge;
 import me.roinujnosde.titansbattle.league.LeaguePointsBridge;
 import me.roinujnosde.titansbattle.managers.GroupManager;
 import me.roinujnosde.titansbattle.types.*;
@@ -433,7 +433,7 @@ public class FreeForAllGame extends Game {
         int playerCount = getParticipants().size();
         broadcastKey("game_started", getConfig().getPreparationTime(), clans, clanCount, playerCount);
 
-        DiscordAnnounces.announceStarted(getConfig().getName(), clans, players);
+        EsterBridge.announceStarted(getConfig().getName(), clans, players);
 
         if (getConfig().isCageEnabled() && lobbyCageSpawn != null) {
             processLobbyCageEnd();
@@ -803,7 +803,7 @@ public class FreeForAllGame extends Game {
                             + String.format(Locale.US, "%.2f", entry.getValue()) + " | Eliminações: " + kills);
                 }
             }
-            DiscordAnnounces.announceEnded(
+            EsterBridge.announceEnded(
                     gameName, winnerName, winnerPoints, winnerPlayersCount, winnerKillsCount, winnerKillsPoints,
                     secondPlaceName, secondPlacePoints, secondPlacePlayersCount, secondPlaceKillsCount,
                     secondPlaceKillsPoints,

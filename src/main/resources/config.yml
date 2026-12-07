@@ -97,7 +97,13 @@ run_commands:
 
 #Send a webhook in game start, leave empty to disable
 discord_webhook_url: ""
-discord_bot_token: ""
+
+# Anuncios no Discord: a ester.bot cuida de tudo (embeds, canal, botoes de cargo, thread com o registro).
+# Aqui so vai o Redis que ela consome (o mesmo da rede, ESTER_REDIS_URL). Ex.: redis://:senha@172.18.0.1:6379/0
+# Com enabled=false nada e enviado. O antigo discord_bot_token nao e mais usado.
+ester_bridge:
+  enabled: false
+  redis_url: ""
 
 #Destinations
 destinations:

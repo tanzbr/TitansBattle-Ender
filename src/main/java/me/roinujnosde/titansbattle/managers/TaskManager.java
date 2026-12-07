@@ -24,7 +24,7 @@
 package me.roinujnosde.titansbattle.managers;
 
 import me.roinujnosde.titansbattle.TitansBattle;
-import me.roinujnosde.titansbattle.hooks.discord.DiscordAnnounces;
+import me.roinujnosde.titansbattle.hooks.discord.EsterBridge;
 import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Prizes;
 import me.roinujnosde.titansbattle.types.Event;
@@ -120,7 +120,7 @@ public class TaskManager {
                 
                 // Announce 30 minutes before the game starts
                 Bukkit.getScheduler().runTask(plugin, () -> {
-                    DiscordAnnounces.announceStart(
+                    EsterBridge.announceStart(
                         config.get().getName(), // Game Name
                         30 // 30 minutes before start
                     );
