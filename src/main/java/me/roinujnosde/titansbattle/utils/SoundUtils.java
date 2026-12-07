@@ -7,15 +7,21 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.Locale;
-import java.util.logging.Level;
+import java.util.Map;
 import java.util.logging.Logger;
 
 public class SoundUtils {
 
     private static final Logger LOGGER = Logger.getLogger("TitansBattle");
+
+    /**
+     * Sounds removed from newer Minecraft versions, mapped to the closest available replacement.
+     */
+    private static final Map<String, String> REMOVED_SOUND_ALIASES = Map.of(
+            "ENTITY_WOLF_HOWL", "ENTITY_WOLF_WHINE"
+    );
 
     private SoundUtils() {
     }
@@ -38,12 +44,7 @@ public class SoundUtils {
         }
         String soundName = config.getString("sounds." + type.name().toLowerCase(Locale.ROOT), "");
         if (soundName.isEmpty()) return;
-        Sound sound = null;
-        try {
-             sound = getSound(soundName.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            LOGGER.warning(String.format("Invalid sound: %s", soundName));
-        }
+        Sound sound = getSound(soundName.toUpperCase(Locale.ROOT));
         if (sound == null) {
             return;
         }
@@ -51,11 +52,11 @@ public class SoundUtils {
     }
 
     private static Sound getSound(String name) {
+        String resolved = REMOVED_SOUND_ALIASES.getOrDefault(name, name);
         try {
-            Method valueOf = Sound.class.getMethod("valueOf", String.class);
-            return (Sound) valueOf.invoke(null, name);
-        } catch (ReflectiveOperationException ex) {
-            LOGGER.log(Level.SEVERE, "Error getting sound object", ex);
+            return Sound.valueOf(resolved);
+        } catch (IllegalArgumentException ex) {
+            LOGGER.warning(String.format("Invalid sound: %s", name));
             return null;
         }
     }

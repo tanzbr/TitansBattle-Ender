@@ -3,6 +3,9 @@ package me.roinujnosde.titansbattle.listeners;
 import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.BaseGameConfiguration;
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.clans.ClanJoinContinuationService;
+import me.roinujnosde.titansbattle.clans.ClanSelectMenu;
+import me.roinujnosde.titansbattle.clans.ClanTagConflictChecker;
 import me.roinujnosde.titansbattle.events.PlayerJoinGameEvent;
 import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Group;
@@ -27,7 +30,7 @@ public class JoinGameListener extends TBListener {
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void gameHappening(PlayerJoinGameEvent event) {
         BaseGame game = event.getGame();
-        if (!game.isLobby()) {
+        if (!game.isLobby() && !event.isLateJoin()) {
             cancelWithMessage(event, "game_is_happening");
         }
     }
@@ -50,6 +53,24 @@ public class JoinGameListener extends TBListener {
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
+    public void duplicateClanTag(PlayerJoinGameEvent event) {
+        BaseGame game = event.getGame();
+        BaseGameConfiguration config = game.getConfig();
+        Warrior warrior = event.getWarrior();
+
+        if (!config.isGroupMode()) {
+            return;
+        }
+        Group currentGroup = warrior.getGroup();
+        if (currentGroup == null) {
+            return;
+        }
+        if (ClanTagConflictChecker.hasConflictingTag(currentGroup, game.getGroupParticipants().keySet())) {
+            cancelWithMessage(event, "duplicate-clan-tag", currentGroup.getUniqueName());
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void maximumGroups(PlayerJoinGameEvent event) {
         BaseGame game = event.getGame();
         BaseGameConfiguration config = game.getConfig();
@@ -65,6 +86,13 @@ public class JoinGameListener extends TBListener {
             return;
         }
         int players = groups.getOrDefault(warrior.getGroup(), 0);
+        // Recompute group membership for the joining player
+        Group currentGroup = warrior.getGroup();
+        if (currentGroup != null) {
+            players = (int) game.getParticipants().stream()
+                .filter(w -> currentGroup.equals(w.getGroup()))
+                .count();
+        }
         if (players >= config.getMaximumPlayersPerGroup() && config.getMaximumPlayersPerGroup() > 0) {
             cancelWithMessage(event, "maximum-players-per-group");
         }
@@ -74,14 +102,48 @@ public class JoinGameListener extends TBListener {
     public void groupMode(PlayerJoinGameEvent event) {
         if (event.getGame().getConfig().isGroupMode() && event.getWarrior().getGroup() == null) {
             cancelWithMessage(event, "not_in_a_group");
+            openClanSelectForPendingJoin(event);
         }
+    }
+
+    private void openClanSelectForPendingJoin(@NotNull PlayerJoinGameEvent event) {
+        Player player = event.getPlayer();
+        ClanSelectMenu menu = plugin.getClanSelectMenu();
+        if (menu == null) {
+            return;
+        }
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            player.closeInventory();
+            ClanJoinContinuationService.schedule(player.getUniqueId(), event.getGame());
+            menu.open(player);
+        });
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void inventoryCheck(PlayerJoinGameEvent event) {
-        if (event.getGame().getConfig().isUseKits() && Kit.inventoryHasItems(event.getPlayer())) {
+        Player player = event.getPlayer();
+        if (!event.getGame().getConfig().isUseKits()) {
+            return;
+        }
+        if (isEmptyInventoryCheckSkipped(player)) {
+            return;
+        }
+        if (Kit.inventoryHasItems(player)) {
             cancelWithMessage(event, "clear-your-inventory");
         }
+    }
+
+    private boolean isEmptyInventoryCheckSkipped(@NotNull Player player) {
+        String worldName = player.getWorld().getName();
+        for (String skippedWorld : plugin.getConfigManager().getSkipEmptyInventoryCheckWorlds()) {
+            if (worldName.equals(skippedWorld.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
@@ -178,7 +240,7 @@ public class JoinGameListener extends TBListener {
 
     private void cancelWithMessage(PlayerJoinGameEvent event, String key, Object... args) {
         Player player = event.getPlayer();
-        String message = event.getGame().getLang(key, args);
+        var message = plugin.getLangComponent(key, event.getGame(), args);
 
         player.sendMessage(message);
         event.setCancelled(true);

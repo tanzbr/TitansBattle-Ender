@@ -3,8 +3,11 @@ name: "TitansBattle"
 author: "RoinujNosde"
 version: "${project.version}-${git.commit.id.describe-short}"
 api-version: 1.13
+depend:
+  - "EnderPlugin"
 softdepend:
   - "SimpleClans"
+  - "ClanLeague"
   - "Factions"
   - "mcMMO"
   - "PlaceholderAPI"
@@ -20,11 +23,15 @@ permissions:
       titansbattle.reload: true
       titansbattle.cancel: true
       titansbattle.start: true
+      titansbattle.deathmatch: true
       titansbattle.setdestination: true
       titansbattle.setinventory: true
       titansbattle.command-bypass: true
       titansbattle.kick: true
+      titansbattle.addplayer: true
       titansbattle.setwinner: true
+      titansbattle.clearclanhistory: true
+      titansbattle.clansync: true
   titansbattle.player:
     description: "Gives access to player commands"
     default: false
@@ -38,6 +45,7 @@ permissions:
       titansbattle.challenge.group: true
       titansbattle.challenge.player: true
       titansbattle.challenge.accept: true
+      titansbattle.clan: true
   titansbattle.challenge.accept:
     default: false
   titansbattle.challenge.player:
@@ -60,9 +68,15 @@ permissions:
     default: false
   titansbattle.start:
     default: false
+  titansbattle.deathmatch:
+    default: false
+    description: Allows forcing deathmatch in a running FreeForAll game
   titansbattle.kick:
     default: false
     description: Allows kicking players from games
+  titansbattle.addplayer:
+    default: false
+    description: Allows adding players to an already started FreeForAll game
   titansbattle.setdestination:
     default: false
   titansbattle.command-bypass:
@@ -76,3 +90,15 @@ permissions:
     default: false
   titansbattle.setwinner:
     default: false
+  titansbattle.clearclanhistory:
+    description: "Allows clearing a player's clan history (removes clan-switch lock)"
+    default: op
+  titansbattle.clan:
+    description: "Opens the clan selection menu"
+    default: false
+  titansbattle.forceclan:
+    description: "Forces the clan selection menu open for another player"
+    default: op
+  titansbattle.clansync:
+    description: "Forces clan membership revalidation and reports diagnostics"
+    default: op

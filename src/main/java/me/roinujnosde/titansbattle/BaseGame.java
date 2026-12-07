@@ -7,12 +7,29 @@ import me.roinujnosde.titansbattle.hooks.papi.PlaceholderHook;
 import me.roinujnosde.titansbattle.managers.CommandManager;
 import me.roinujnosde.titansbattle.managers.GameManager;
 import me.roinujnosde.titansbattle.managers.GroupManager;
+import me.roinujnosde.titansbattle.managers.ClanLockManager;
+import me.roinujnosde.titansbattle.clans.ClanLockDisplayResolver;
+import me.roinujnosde.titansbattle.clans.ClanSelectMenu;
+import me.roinujnosde.titansbattle.league.LeaguePointsBridge;
+import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Group;
 import me.roinujnosde.titansbattle.types.Kit;
+import me.roinujnosde.titansbattle.types.SelectedClanGroup;
 import me.roinujnosde.titansbattle.types.Warrior;
+import me.roinujnosde.titansbattle.util.MessageUtil;
 import me.roinujnosde.titansbattle.utils.MessageUtils;
 import me.roinujnosde.titansbattle.utils.SoundUtils;
-import org.bukkit.*;
+import me.roinujnosde.titansbattle.utils.GameLogger;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.World;
+import org.bukkit.WorldBorder;
+import org.bukkit.boss.BossBar;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -28,6 +45,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.text.MessageFormat;
+import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
@@ -45,14 +63,28 @@ public abstract class BaseGame {
     protected BaseGameConfiguration config;
     protected boolean lobby;
     protected boolean battle;
+    protected boolean cancelled = false;
     protected final List<Warrior> participants = new ArrayList<>();
     protected final Map<Warrior, Group> groups = new HashMap<>();
     protected final HashMap<Warrior, Integer> killsCount = new HashMap<>();
     protected final Set<Warrior> casualties = new HashSet<>();
     protected final Set<Warrior> casualtiesWatching = new HashSet<>();
+    protected final Map<Warrior, Long> lastCombatTime = new HashMap<>();
+    protected final Set<Warrior> loggedCampers = new HashSet<>();
+    protected final HashMap<Warrior, Double> damageDealt = new HashMap<>();
+    protected final Set<Location> placedBlocks = new HashSet<>();
 
     private final List<BukkitTask> tasks = new ArrayList<>();
     private LobbyAnnouncementTask lobbyTask;
+    private BukkitTask borderTask;
+
+    protected GameLogger gameLogger;
+
+    private BukkitTask killTheKillerTask;
+    private BukkitTask killTheKillerTimerTask;
+    private Warrior killTheKillerTarget;
+    private int killTheKillerTimeLeft;
+    private org.bukkit.boss.BossBar killTheKillerBossBar;
 
     public BaseGame(TitansBattle plugin, BaseGameConfiguration config) {
         this.plugin = plugin;
@@ -71,6 +103,7 @@ public abstract class BaseGame {
         if (!getConfig().locationsSet()) {
             throw new IllegalStateException("You didn't set all locations!");
         }
+        this.cancelled = false;
         LobbyStartEvent event = new LobbyStartEvent(this);
         Bukkit.getPluginManager().callEvent(event);
         if (event.isCancelled()) {
@@ -80,26 +113,54 @@ public abstract class BaseGame {
         Integer interval = getConfig().getAnnouncementStartingInterval();
         lobbyTask = new LobbyAnnouncementTask(getConfig().getAnnouncementStartingTimes(), interval);
 
-        // Control holograms for npcs
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh on glad_iniciando");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh on iniciangoagora");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off eventoagora");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off eventonenhum");
+        gameLogger = new GameLogger(getConfig().getName(), plugin);
+        gameLogger.logLine("▶️ Lobby iniciado, aguardando jogadores...");
+
+        runGlobalEventCommands(plugin.getConfigManager().getCommandsOnLobbyStart());
+
+        // Execute on_start commands if configured
+        List<String> commandsOnStart = getConfig().getCommandsOnStart();
+        if (commandsOnStart != null && !commandsOnStart.isEmpty()) {
+            for (String command : commandsOnStart) {
+                CommandManager.dispatchCommand(Bukkit.getConsoleSender(), command);
+            }
+        }
 
         addTask(lobbyTask.runTaskTimer(plugin, 0, interval * 20));
+
+        if (getConfig().isWorldBorder()) {
+            WorldBorder worldBorder = getConfig().getBorderCenter().getWorld().getWorldBorder();
+            Location center = getConfig().getBorderCenter();
+            worldBorder.setCenter(center.getBlockX() + 0.5, center.getBlockZ() + 0.5);
+
+            int initialSize = getConfig().getBorderInitialSize();
+            if (initialSize % 2 == 0)
+                initialSize++;
+
+            worldBorder.setSize(initialSize);
+            worldBorder.setDamageAmount(getConfig().getBorderDamage());
+            worldBorder.setDamageBuffer(0);
+        }
+
+        clearArenaItems();
     }
 
     public void finish(boolean cancelled) {
-        // Control holograms for npcs   
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off glad_iniciando");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off iniciangoagora");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh on eventonenhum");
+        finish(cancelled, false);
+    }
 
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "dh off glad_camarote");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "npc sel 438");
-        Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "npc despawn");
+    public void finish(boolean cancelled, boolean awardKillPoints) {
+        lastCombatTime.clear();
+        loggedCampers.clear();
+        for (Location loc : placedBlocks) {
+            loc.getBlock().setType(org.bukkit.Material.AIR);
+        }
+        placedBlocks.clear();
+        clearArenaItems();
+        runGlobalEventCommands(plugin.getConfigManager().getCommandsOnEventFinish());
 
         teleportAll(getConfig().getExit());
+        endKillTheKiller(false);
         killTasks();
         runCommandsAfterBattle(getParticipants());
         if (getConfig().isUseKits()) {
@@ -110,15 +171,26 @@ public abstract class BaseGame {
         }
         Bukkit.getScheduler().runTask(plugin, () -> plugin.getDatabaseManager().saveAll());
         if (!cancelled) {
-            processWinners();
+            processWinners(true);
+        } else if (awardKillPoints) {
+            processWinners(false);
+        }
+
+        if (gameLogger != null) {
+            gameLogger.close();
         }
     }
 
     public abstract void setWinner(@NotNull Warrior warrior) throws CommandNotSupportedException;
 
     public void cancel(@NotNull CommandSender sender) {
+        cancel(sender, false);
+    }
+
+    public void cancel(@NotNull CommandSender sender, boolean awardKillPoints) {
+        this.cancelled = true;
         broadcastKey("cancelled", sender.getName());
-        finish(true);
+        finish(true, awardKillPoints);
     }
 
     public void onJoin(@NotNull Warrior warrior) {
@@ -131,7 +203,7 @@ public abstract class BaseGame {
             plugin.debug(String.format("onJoin() -> player %s %s == null", warrior.getName(), warrior.getUniqueId()));
             return;
         }
-        if (!teleport(warrior, getConfig().getLobby())) {
+        if (!teleport(warrior, getLobbyJoinDestination())) {
             plugin.debug(String.format("Player %s is dead: %s", player, player.isDead()), false);
             player.sendMessage(getLang("teleport.error"));
             return;
@@ -139,11 +211,33 @@ public abstract class BaseGame {
         SoundUtils.playSound(JOIN_GAME, plugin.getConfig(), player);
         participants.add(warrior);
         groups.put(warrior, warrior.getGroup());
+        lastCombatTime.put(warrior, System.currentTimeMillis());
+
+        // Record clan participation for clan-lock tracking (group mode only)
+        if (getConfig().isGroupMode()) {
+            Group joinedGroup = warrior.getGroup();
+            if (joinedGroup != null) {
+                ClanLockManager clm = plugin.getDatabaseManager().getClanLockManager();
+                if (clm != null) {
+                    clm.recordParticipation(warrior.getUniqueId(), joinedGroup.getId(),
+                            ClanSelectMenu.buildPlainLabel(joinedGroup), resolvePlayerIp(player));
+                }
+            }
+        }
         setKit(warrior);
         healAndClearEffects(warrior);
         broadcastKey("player_joined", warrior.getName());
         player.sendMessage(getLang("objective"));
-        
+
+        if (gameLogger != null) {
+            gameLogger.logLine("[+] " + warrior.getName() + " entrou no evento.");
+        }
+
+        // Set player in survival mode and clear inventory
+        player.setGameMode(GameMode.SURVIVAL);
+        player.setAllowFlight(false);
+        player.setFlying(false);
+
         if (participants.size() == getConfig().getMaximumPlayers() && lobbyTask != null) {
             lobbyTask.processEnd();
         }
@@ -164,9 +258,30 @@ public abstract class BaseGame {
             if (killer != null) {
                 killer.increaseKills(gameName);
                 increaseKills(killer);
+                // Notify killer that points will be awarded at game end
+                if (getConfig() instanceof GameConfiguration) {
+                    GameConfiguration config = (GameConfiguration) getConfig();
+                    int points = config.getLeaguePointsKill();
+                    if (points > 0) {
+                        Group killerGroup = getGroup(killer);
+                        if (killerGroup != null) {
+                            killer.sendMessage(
+                                    "&aSeu clan receberá &f" + points + " pontos &apela sua kill ao final do evento!");
+                        }
+                    }
+                }
             }
             victim.increaseDeaths(gameName);
             playDeathSound(victim);
+
+            if (gameLogger != null) {
+                String killerStr = killer != null
+                        ? killer.getName() + "(" + killsCount.getOrDefault(killer, 0) + " kills)"
+                        : "Si mesmo / Natureza";
+                String victimStr = victim.getName() + "(" + killsCount.getOrDefault(victim, 0) + " kills)";
+                gameLogger.logLine("⚔️ " + killerStr + " eliminou " + victimStr);
+            }
+            processKillTheKillerDeath(victim, killer);
         }
         broadcastDeathMessage(victim, killer);
         processPlayerExit(victim);
@@ -175,6 +290,25 @@ public abstract class BaseGame {
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     public boolean isLobby() {
         return lobby;
+    }
+
+    public boolean forceStartBattle() {
+        if (!lobby || lobbyTask == null) {
+            return false;
+        }
+        return lobbyTask.processEnd();
+    }
+
+    public void addDamageDealt(Warrior warrior, double damage) {
+        damageDealt.put(warrior, damageDealt.getOrDefault(warrior, 0.0) + damage);
+    }
+
+    public double getDamageDealt(Warrior warrior) {
+        return damageDealt.getOrDefault(warrior, 0.0);
+    }
+
+    public Map<Warrior, Double> getDamageDealtMap() {
+        return damageDealt;
     }
 
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
@@ -196,8 +330,8 @@ public abstract class BaseGame {
             plugin.getConfigManager().getClearInventory().add(warrior.getUniqueId());
         }
         if (!isLobby() && getCurrentFighters().contains(warrior)) {
-            //processInventoryOnExit(warrior);
-            //onDeath(warrior, getLastAttacker(warrior));
+            // processInventoryOnExit(warrior);
+            // onDeath(warrior, getLastAttacker(warrior));
             Player player = warrior.toOnlinePlayer();
             if (player != null) {
                 player.setHealth(0);
@@ -205,7 +339,7 @@ public abstract class BaseGame {
             return;
         }
         casualties.add(warrior);
-        casualtiesWatching.add(warrior); //adding to this Collection, so they are not teleported on respawn
+        casualtiesWatching.add(warrior); // adding to this Collection, so they are not teleported on respawn
         plugin.getConfigManager().getRespawn().add(warrior.getUniqueId());
         plugin.getConfigManager().save();
         processPlayerExit(warrior);
@@ -220,14 +354,18 @@ public abstract class BaseGame {
         }
         Player player = Objects.requireNonNull(warrior.toOnlinePlayer());
         if (!isLobby() && getCurrentFighters().contains(warrior)) {
-            //processInventoryOnExit(warrior);
-            //onDeath(warrior, getLastAttacker(warrior));
+            // processInventoryOnExit(warrior);
+            // onDeath(warrior, getLastAttacker(warrior));
             player.setHealth(0);
             return;
         }
         player.sendMessage(getLang("you-have-left"));
         SoundUtils.playSound(LEAVE_GAME, plugin.getConfig(), player);
         processPlayerExit(warrior);
+
+        if (gameLogger != null) {
+            gameLogger.logLine("[-] " + warrior.getName() + " saiu do evento.");
+        }
     }
 
     protected @Nullable Warrior getLastAttacker(@NotNull Warrior victim) {
@@ -259,7 +397,8 @@ public abstract class BaseGame {
             return;
         }
         for (ItemStack item : player.getInventory().getContents()) {
-            if (item == null) continue;
+            if (item == null)
+                continue;
             world.dropItemNaturally(player.getLocation(), item.clone());
         }
         Kit.clearInventory(player);
@@ -296,12 +435,20 @@ public abstract class BaseGame {
         return groups;
     }
 
-    protected @Nullable Group getGroup(@NotNull Warrior warrior) {
+    public @Nullable Group getGroup(@NotNull Warrior warrior) {
         return groups.get(warrior);
     }
 
     public Collection<Warrior> getCasualties() {
         return casualties;
+    }
+
+    public Collection<Warrior> getCasualtiesWatching() {
+        return casualtiesWatching;
+    }
+
+    public boolean isBattle() {
+        return battle;
     }
 
     public abstract @NotNull Collection<Warrior> getCurrentFighters();
@@ -315,23 +462,23 @@ public abstract class BaseGame {
     }
 
     public void discordAnnounce(@NotNull String key, Object... args) {
-        plugin.sendDiscordMessage(getLang(key, args));
+        plugin.sendDiscordMessage(MessageUtil.toPlain(plugin.getLangComponent(key, this, args)));
     }
 
     public void broadcast(@Nullable String message, Object... args) {
         if (message == null || message.isEmpty()) {
             return;
         }
-        message = MessageFormat.format(message, args);
-        if (message.startsWith("!!broadcast")) {
-
-            // Sync message to all gamemodes, except lobby and events
-            Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "pbc msg all-gamemodes " + message.replace("!!broadcast", ""));
-
-            Bukkit.broadcastMessage(message.replace("!!broadcast", ""));
+        String formatted = MessageFormat.format(message, args);
+        if (formatted.startsWith("!!broadcast")) {
+            String cleanMessage = formatted.substring("!!broadcast".length());
+            String pbcMessage = cleanMessage.replace("\n", ";;");
+            Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "pbc msg all-gamemodes " + pbcMessage);
+            Bukkit.getServer().sendMessage(MessageUtil.parse(cleanMessage));
         } else {
+            Component component = MessageUtil.parse(formatted);
             for (Warrior warrior : getParticipants()) {
-                warrior.sendMessage(message);
+                warrior.sendMessage(component);
             }
         }
     }
@@ -342,7 +489,8 @@ public abstract class BaseGame {
 
     protected void healAndClearEffects(@NotNull Warrior warrior) {
         Player player = warrior.toOnlinePlayer();
-        if (player == null) return;
+        if (player == null)
+            return;
 
         player.setHealth(player.getMaxHealth());
         player.setFoodLevel(20);
@@ -371,6 +519,12 @@ public abstract class BaseGame {
         return plugin.getLang(key, this, args);
     }
 
+    protected String getEventNameForLeague() {
+        SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
+        String date = sdf.format(new Date());
+        return config.getName() + " - " + date;
+    }
+
     protected boolean teleport(@Nullable Warrior warrior, @NotNull Location destination) {
         plugin.debug(String.format("teleport() -> destination %s", destination));
         Player player = warrior != null ? warrior.toOnlinePlayer() : null;
@@ -387,8 +541,35 @@ public abstract class BaseGame {
     }
 
     protected void killTasks() {
+        cancelBorderTask();
         tasks.forEach(BukkitTask::cancel);
         tasks.clear();
+    }
+
+    protected void cancelBorderTask() {
+        if (borderTask != null) {
+            borderTask.cancel();
+            borderTask = null;
+        }
+    }
+
+    protected void resetWorldBorderToInitialSize() {
+        if (!getConfig().isWorldBorder()) {
+            return;
+        }
+        Location center = getConfig().getBorderCenter();
+        if (center == null || center.getWorld() == null) {
+            return;
+        }
+        WorldBorder worldBorder = center.getWorld().getWorldBorder();
+        worldBorder.setCenter(center.getBlockX() + 0.5, center.getBlockZ() + 0.5);
+        int initialSize = getConfig().getBorderInitialSize();
+        if (initialSize % 2 == 0) {
+            initialSize++;
+        }
+        worldBorder.setSize(initialSize);
+        worldBorder.setDamageAmount(getConfig().getBorderDamage());
+        worldBorder.setDamageBuffer(0);
     }
 
     protected void increaseKills(Warrior warrior) {
@@ -397,7 +578,7 @@ public abstract class BaseGame {
 
     protected abstract void onLobbyEnd();
 
-    protected abstract void processWinners();
+    protected abstract void processWinners(boolean awardAllPrizes);
 
     protected void givePrizes(Prize prize, @Nullable Group group, @Nullable List<Warrior> warriors) {
         List<Player> leaders = new ArrayList<>();
@@ -441,16 +622,39 @@ public abstract class BaseGame {
         return true;
     }
 
-    @SuppressWarnings({"BooleanMethodIsAlwaysInverted"})
+    @SuppressWarnings({ "BooleanMethodIsAlwaysInverted" })
     protected boolean canJoin(@NotNull Warrior warrior) {
+        return canJoin(warrior, false);
+    }
+
+    protected boolean canJoin(@NotNull Warrior warrior, boolean lateJoin) {
         Player player = warrior.toOnlinePlayer();
         if (player == null) {
             plugin.getLogger().log(Level.WARNING, "Joining player {0} ({1}) is null",
-                    new Object[]{warrior.getName(), warrior.getUniqueId()});
+                    new Object[] { warrior.getName(), warrior.getUniqueId() });
             return false;
         }
 
-        PlayerJoinGameEvent event = new PlayerJoinGameEvent(warrior, player, this);
+        // Clan-lock check (group mode only)
+        if (getConfig().isGroupMode()) {
+            plugin.getSelectedClanStore().ifPresent(store -> store.getValidated(warrior.getUniqueId()));
+            Group currentGroup = warrior.getGroup();
+            if (currentGroup != null) {
+                ClanLockManager clm = plugin.getDatabaseManager().getClanLockManager();
+                String playerIp = resolvePlayerIp(player);
+                if (clm != null && clm.isBlocked(warrior.getUniqueId(), currentGroup.getId(), playerIp)) {
+                    long hoursLeft = clm.getHoursRemaining(warrior.getUniqueId(), currentGroup.getId(), playerIp);
+                    String lastClanId = clm.getLastClanId(warrior.getUniqueId(), playerIp, currentGroup.getId());
+                    String lastClanDisplay = ClanLockDisplayResolver.resolve(plugin,
+                            clm.getLastClanDisplay(warrior.getUniqueId(), playerIp, currentGroup.getId()),
+                            lastClanId);
+                    warrior.sendMessage(plugin.getLang("clan-lock-blocked", lastClanDisplay, hoursLeft));
+                    return false;
+                }
+            }
+        }
+
+        PlayerJoinGameEvent event = new PlayerJoinGameEvent(warrior, player, this, lateJoin);
         Bukkit.getPluginManager().callEvent(event);
         plugin.debug("cancel: " + event.isCancelled());
 
@@ -469,10 +673,19 @@ public abstract class BaseGame {
         }
         participants.remove(warrior);
         Group group = getGroup(warrior);
-        if (!isLobby()) {
+        if (isLobby() || cancelled) {
+            groups.remove(warrior);
+            killsCount.remove(warrior);
+            casualties.remove(warrior);
+            casualtiesWatching.remove(warrior);
+            damageDealt.remove(warrior);
+        }
+        lastCombatTime.remove(warrior);
+        loggedCampers.remove(warrior);
+        if (!isLobby() && !cancelled) {
             runCommandsAfterBattle(Collections.singletonList(warrior));
             processRemainingPlayers(warrior);
-            //last participant
+            // last participant
             if (getConfig().isGroupMode() && group != null && !getGroupParticipants().containsKey(group)) {
                 // Only broadcast if more than one group remains after this group is eliminated
                 if (getGroupParticipants().size() > 1) {
@@ -486,6 +699,10 @@ public abstract class BaseGame {
     }
 
     protected abstract void processRemainingPlayers(@NotNull Warrior warrior);
+
+    protected @Nullable Location getLobbyJoinDestination() {
+        return getConfig().getLobby();
+    }
 
     protected void setKit(@NotNull Warrior warrior) {
         Player player = warrior.toOnlinePlayer();
@@ -527,7 +744,8 @@ public abstract class BaseGame {
             if (Math.min(remainingPlayers, remainingGroups) <= 0) {
                 return;
             }
-            MessageUtils.sendActionBar(p, MessageFormat.format(getLang("action-bar-remaining-opponents"), remainingPlayers, remainingGroups));
+            MessageUtils.sendActionBar(p,
+                    MessageFormat.format(getLang("action-bar-remaining-opponents"), remainingPlayers, remainingGroups));
         });
     }
 
@@ -556,8 +774,15 @@ public abstract class BaseGame {
         runCommands(warriors, getConfig().getCommandsAfterBattle());
     }
 
+    private void runGlobalEventCommands(@NotNull Collection<String> commands) {
+        for (String command : commands) {
+            CommandManager.dispatchCommand(Bukkit.getConsoleSender(), command);
+        }
+    }
+
     protected void runCommands(@NotNull Collection<Warrior> warriors, @Nullable Collection<String> commands) {
-        if (commands == null) return;
+        if (commands == null)
+            return;
         PlaceholderHook hook = plugin.getPlaceholderHook();
 
         for (String command : commands) {
@@ -567,7 +792,8 @@ public abstract class BaseGame {
                     continue;
                 }
                 if (!command.contains("%player%")) { // Runs the command once when %player% is not used
-                    CommandManager.dispatchCommand(Bukkit.getConsoleSender(), hook.parse((OfflinePlayer) null, command));
+                    CommandManager.dispatchCommand(Bukkit.getConsoleSender(),
+                            hook.parse((OfflinePlayer) null, command));
                     break;
                 }
                 CommandManager.dispatchCommand(Bukkit.getConsoleSender(), hook.parse(warrior, command,
@@ -585,24 +811,41 @@ public abstract class BaseGame {
     }
 
     protected void teleportToArena(List<Warrior> warriors) {
+        if (!getConfig().isTeleportToArenaEntrances()) {
+            return;
+        }
+
         List<Location> arenaEntrances = new ArrayList<>(getConfig().getArenaEntrances().values());
+        if (arenaEntrances.isEmpty()) {
+            return;
+        }
         if (arenaEntrances.size() == 1) {
             teleport(warriors, arenaEntrances.get(0));
             return;
         }
 
+        Random random = new Random();
+
         if (config.isGroupMode()) {
-            List<Group> groups = warriors.stream().map(this::getGroup).distinct().collect(Collectors.toList());
+            // Map each group to its warriors from the provided list
+            Map<Group, List<Warrior>> groupToWarriors = new LinkedHashMap<>();
+            for (Warrior warrior : warriors) {
+                Group group = getGroup(warrior);
+                if (group == null)
+                    continue;
+                groupToWarriors.computeIfAbsent(group, k -> new ArrayList<>()).add(warrior);
+            }
 
-            for (int i = 0; i < groups.size(); i++) {
-                Set<Warrior> groupWarriors = Objects.requireNonNull(plugin.getGroupManager()).getWarriors(groups.get(i));
-                groupWarriors.retainAll(warriors);
-
-                teleport(groupWarriors, arenaEntrances.get(i % arenaEntrances.size()));
+            for (List<Warrior> groupWarriors : groupToWarriors.values()) {
+                if (!groupWarriors.isEmpty()) {
+                    Location entrance = arenaEntrances.get(random.nextInt(arenaEntrances.size()));
+                    teleport(groupWarriors, entrance);
+                }
             }
         } else {
-            for (int i = 0; i < warriors.size(); i++) {
-                teleport(warriors.get(i), arenaEntrances.get(i % arenaEntrances.size()));
+            for (Warrior warrior : warriors) {
+                Location entrance = arenaEntrances.get(random.nextInt(arenaEntrances.size()));
+                teleport(warrior, entrance);
             }
         }
     }
@@ -622,7 +865,8 @@ public abstract class BaseGame {
                     weaponName = itemInHand.getType().name().replace("_", " ").toLowerCase();
                 }
             }
-            broadcastKey("killed_by", victim.getName(), killsCount.getOrDefault(victim, 0), killer.getName(), killsCount.get(killer), weaponName);
+            broadcastKey("killed_by", victim.getName(), killsCount.getOrDefault(victim, 0), killer.getName(),
+                    killsCount.get(killer), weaponName);
         }
     }
 
@@ -637,7 +881,28 @@ public abstract class BaseGame {
         Bukkit.getServer().dispatchCommand(Bukkit.getConsoleSender(), "npc spawn");
 
         addTask(new PreparationTimeTask().runTaskLater(plugin, getConfig().getPreparationTime() * 20));
-        addTask(new CountdownTitleTask(getCurrentFighters(), getConfig().getPreparationTime()).runTaskTimer(plugin, 0L, 20L));
+        addTask(new CountdownTitleTask(getCurrentFighters(), getConfig().getPreparationTime()).runTaskTimer(plugin, 0L,
+                20L));
+    }
+
+    protected void clearArenaItems() {
+        World world = null;
+        if (getConfig().getBorderCenter() != null) {
+            world = getConfig().getBorderCenter().getWorld();
+        } else if (getConfig().getLobby() != null) {
+            world = getConfig().getLobby().getWorld();
+        }
+
+        if (world != null) {
+            for (Entity entity : world.getEntitiesByClass(org.bukkit.entity.Item.class)) {
+                entity.remove();
+            }
+            if (plugin.getConfig().getBoolean("clear_projectiles_on_end", true)) {
+                for (Entity entity : world.getEntitiesByClass(org.bukkit.entity.Projectile.class)) {
+                    entity.remove();
+                }
+            }
+        }
     }
 
     public class LobbyAnnouncementTask extends BukkitRunnable {
@@ -653,23 +918,36 @@ public abstract class BaseGame {
         public void run() {
             long seconds = times * interval;
             if (times > 0) {
-                broadcastKey("starting_game", seconds, getConfig().getMinimumGroups(), getConfig().getMinimumPlayers(), getGroupParticipants().size(), getParticipants().size());
+                int lp1 = 0, lp2 = 0, lp3 = 0;
+                if (getConfig() instanceof me.roinujnosde.titansbattle.types.GameConfiguration) {
+                    me.roinujnosde.titansbattle.types.GameConfiguration gc = (me.roinujnosde.titansbattle.types.GameConfiguration) getConfig();
+                    lp1 = gc.getLeaguePointsFirst();
+                    lp2 = gc.getLeaguePointsSecond();
+                    lp3 = gc.getLeaguePointsThird();
+                }
+                broadcastKey("starting_game", seconds, getConfig().getMinimumGroups(), getConfig().getMinimumPlayers(),
+                        getGroupParticipants().size(), getParticipants().size(),
+                        lp1, lp2, lp3);
                 times--;
             } else {
                 processEnd();
             }
         }
 
-        public void processEnd() {
+        public boolean processEnd() {
+            boolean started = false;
             if (canStartBattle()) {
                 lobby = false;
+                runGlobalEventCommands(plugin.getConfigManager().getCommandsOnLobbyFinish());
                 onLobbyEnd();
                 addTask(new GameExpirationTask().runTaskLater(plugin, getConfig().getExpirationTime() * 20));
+                started = true;
             } else {
                 finish(true);
             }
             this.cancel();
             lobbyTask = null;
+            return started;
         }
     }
 
@@ -680,26 +958,29 @@ public abstract class BaseGame {
 
         public BorderTask(WorldBorder worldBorder) {
             this.worldBorder = worldBorder;
-            currentSize = getConfig().getBorderInitialSize();
-            worldBorder.setCenter(getConfig().getBorderCenter());
-            worldBorder.setSize(currentSize);
-            worldBorder.setDamageAmount(getConfig().getBorderDamage());
-            worldBorder.setDamageBuffer(0);
+            this.currentSize = (int) worldBorder.getSize();
         }
 
         @Override
         @SuppressWarnings("deprecation")
         public void run() {
             int shrinkSize = getConfig().getBorderShrinkSize();
+            if (shrinkSize % 2 != 0)
+                shrinkSize++;
+
             int newSize = currentSize - shrinkSize;
 
-            if (getConfig().getBorderFinalSize() > newSize) {
+            int finalSize = getConfig().getBorderFinalSize();
+            if (finalSize % 2 == 0)
+                finalSize++;
+
+            if (finalSize > newSize) {
                 this.cancel();
-                shrinkSize = currentSize - getConfig().getBorderFinalSize();
+                shrinkSize = currentSize - finalSize;
                 if (shrinkSize <= 0) {
                     return;
                 }
-                newSize = getConfig().getBorderFinalSize();
+                newSize = finalSize;
             }
 
             getPlayerParticipantsStream().forEach(player -> {
@@ -724,11 +1005,28 @@ public abstract class BaseGame {
             broadcastKey("preparation_over", clancount, minclans, playerscount, minplayers);
             runCommandsBeforeBattle(getCurrentFighters());
             battle = true;
-            
+            runGlobalEventCommands(plugin.getConfigManager().getCommandsOnEventStart());
+
+            if (getConfig().isAntiCampEnabled() && getConfig().getAntiCampMinutesInactive() > 0) {
+                // Reset map before starting counting.
+                for (Warrior warrior : getCurrentFighters()) {
+                    lastCombatTime.put(warrior, System.currentTimeMillis());
+                }
+                addTask(new AntiCampTask().runTaskTimer(plugin, 600L, 600L));
+            }
+
             if (getConfig().isWorldBorder()) {
                 long borderInterval = getConfig().getBorderInterval() * 20L;
                 WorldBorder worldBorder = getConfig().getBorderCenter().getWorld().getWorldBorder();
-                addTask(new BorderTask(worldBorder).runTaskTimer(plugin, borderInterval, borderInterval));
+                borderTask = new BorderTask(worldBorder).runTaskTimer(plugin, borderInterval, borderInterval);
+                addTask(borderTask);
+            }
+
+            if (getConfig().isMinigameKillTheKillerEnabled()) {
+                long interval = getConfig().getMinigameKillTheKillerInterval() * 20L;
+                killTheKillerTask = Bukkit.getScheduler().runTaskTimer(plugin,
+                        BaseGame.this::processKillTheKillerChance, interval, interval);
+                addTask(killTheKillerTask);
             }
         }
     }
@@ -749,7 +1047,8 @@ public abstract class BaseGame {
         @SuppressWarnings("deprecation")
         @Override
         public void run() {
-            List<Player> players = warriors.stream().map(Warrior::toOnlinePlayer).filter(Objects::nonNull).collect(Collectors.toList());
+            List<Player> players = warriors.stream().map(Warrior::toOnlinePlayer).filter(Objects::nonNull)
+                    .collect(Collectors.toList());
             String title;
             if (timer > 0) {
                 title = getColor() + "" + timer;
@@ -783,4 +1082,198 @@ public abstract class BaseGame {
             });
         }
     }
+
+    public class AntiCampTask extends BukkitRunnable {
+        @Override
+        public void run() {
+            if (!battle || cancelled || casualties.size() >= participants.size()) {
+                this.cancel();
+                return;
+            }
+            long maxIdleTime = getConfig().getAntiCampMinutesInactive() * 60000L;
+            long now = System.currentTimeMillis();
+            for (Warrior warrior : getCurrentFighters()) {
+                long lastTime = lastCombatTime.getOrDefault(warrior, now);
+                if (now - lastTime > maxIdleTime) {
+                    Player p = warrior.toOnlinePlayer();
+                    if (p != null) {
+                        try {
+                            p.addPotionEffect(new org.bukkit.potion.PotionEffect(
+                                    org.bukkit.potion.PotionEffectType.GLOWING, 200, 0));
+                        } catch (Error | Exception ignored) {
+                        } // PotionEffectType.GLOWING is 1.9+, fail silently
+                        p.sendMessage(
+                                "§cVocê está sendo revelado por ficar ausente do combate! Dê dano em alguém para remover o efeito.");
+                        if (gameLogger != null && !loggedCampers.contains(warrior)) {
+                            gameLogger.logLine("Tracker: " + warrior.getName() + " ficou inativo por "
+                                    + getConfig().getAntiCampMinutesInactive() + " min e sofreu revelação.");
+                            loggedCampers.add(warrior);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    public void updateCombatTime(@NotNull Warrior warrior) {
+        if (battle && isParticipant(warrior) && !casualties.contains(warrior)) {
+            lastCombatTime.put(warrior, System.currentTimeMillis());
+            Player player = warrior.toOnlinePlayer();
+            // Don't remove glow if they are the kill the killer target
+            if (player != null && player.hasPotionEffect(org.bukkit.potion.PotionEffectType.GLOWING)
+                    && !warrior.equals(killTheKillerTarget)) {
+                player.removePotionEffect(org.bukkit.potion.PotionEffectType.GLOWING);
+            }
+        }
+    }
+
+    private void processKillTheKillerChance() {
+        if (!battle || cancelled || killTheKillerTarget != null)
+            return;
+        if (Math.random() * 100 > getConfig().getMinigameKillTheKillerChance())
+            return;
+
+        Warrior target = null;
+        int maxKills = -1;
+        List<Warrior> eligible = new ArrayList<>(getParticipants());
+        eligible.removeAll(getCasualties());
+        Collections.shuffle(eligible);
+
+        for (Warrior w : eligible) {
+            int kills = getKillsCount().getOrDefault(w, 0);
+            if (kills > maxKills) {
+                maxKills = kills;
+                target = w;
+            }
+        }
+
+        if (target == null)
+            return;
+        startKillTheKiller(target);
+    }
+
+    private void startKillTheKiller(Warrior target) {
+        this.killTheKillerTarget = target;
+        this.killTheKillerTimeLeft = getConfig().getMinigameKillTheKillerDuration();
+
+        Player p = target.toOnlinePlayer();
+        if (p != null) {
+            target.sendMessage("§c§lVocê se tornou o Alvo do minigame! Sobreviva!");
+            p.setGlowing(true); // Paper 1.21 supports this
+        }
+
+        String bossbarText = getLang("minigame_kill_the_killer_bossbar", target.getName(),
+                getConfig().getMinigameKillTheKillerPoints(), formatTime(killTheKillerTimeLeft));
+        this.killTheKillerBossBar = Bukkit.createBossBar(bossbarText,
+                org.bukkit.boss.BarColor.RED, org.bukkit.boss.BarStyle.SOLID);
+
+        getPlayerParticipantsStream().forEach(participant -> killTheKillerBossBar.addPlayer(participant));
+
+        broadcastKey("minigame_kill_the_killer_started", target.getName());
+
+        if (gameLogger != null) {
+            gameLogger.logLine("🔴 [MINIGAME] " + target.getName() + " foi selecionado como Killer (alvo) com "
+                    + getKillsCount().getOrDefault(target, 0) + " kills!");
+        }
+
+        this.killTheKillerTimerTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (killTheKillerTarget == null || cancelled || !battle || casualties.contains(killTheKillerTarget)) {
+                endKillTheKiller(false);
+                return;
+            }
+            killTheKillerTimeLeft--;
+            if (killTheKillerTimeLeft <= 0) {
+                endKillTheKiller(false);
+                return;
+            }
+            killTheKillerBossBar.setTitle(getLang("minigame_kill_the_killer_bossbar", killTheKillerTarget.getName(),
+                    getConfig().getMinigameKillTheKillerPoints(), formatTime(killTheKillerTimeLeft)));
+        }, 20L, 20L);
+        addTask(this.killTheKillerTimerTask);
+    }
+
+    private void endKillTheKiller(boolean killed) {
+        if (killTheKillerTarget != null) {
+            Player p = killTheKillerTarget.toOnlinePlayer();
+            if (p != null)
+                p.setGlowing(false);
+            if (!killed && p != null && !casualties.contains(killTheKillerTarget)) {
+                killTheKillerTarget.sendMessage("§a§lVocê sobreviveu ao minigame!");
+            }
+        }
+        this.killTheKillerTarget = null;
+        if (this.killTheKillerBossBar != null) {
+            this.killTheKillerBossBar.removeAll();
+            this.killTheKillerBossBar = null;
+        }
+        if (this.killTheKillerTimerTask != null) {
+            this.killTheKillerTimerTask.cancel();
+            this.killTheKillerTimerTask = null;
+        }
+        if (!killed && gameLogger != null) {
+            gameLogger.logLine(
+                    "⚪ [MINIGAME] O tempo esgotou ou o Killer caiu por outros meios. Minigame finalizado sem recompensas a caçadores.");
+        }
+    }
+
+    private void processKillTheKillerDeath(Warrior victim, Warrior killer) {
+        if (killTheKillerTarget != null && victim.equals(killTheKillerTarget)) {
+            if (killer != null) {
+                Group killerGroup = getGroup(killer);
+                int points = getConfig().getMinigameKillTheKillerPoints();
+                if (killerGroup != null && points > 0) {
+                    String reason = "Minigame Mate o Killer";
+                    String game = getConfig().getName();
+                    String date = LeaguePointsBridge.leagueDate();
+                    if (killerGroup instanceof SelectedClanGroup selected) {
+                        var ref = selected.getRemoteClanRef();
+                        plugin.getLeaguePointsBridge().award(ref, points, reason,
+                                LeaguePointsBridge.ktkKey(game, date, ref.getGroupId(), ref.getClanId(),
+                                        killer.getUniqueId(), victim.getUniqueId()));
+                    } else {
+                        plugin.getLogger().warning(
+                                "Skipping league points for non-selected-clan group: " + killerGroup.getName());
+                    }
+                    if (gameLogger != null) {
+                        gameLogger.logLine("🟢 [MINIGAME] " + killer.getName() + " matou o Killer e rendeu " + points
+                                + " pts ao clã " + killerGroup.getName() + "!");
+                    }
+                    broadcastKey("minigame_kill_the_killer_ended", killer.getName(), victim.getName(), points,
+                            killerGroup.getName());
+                } else if (points > 0) {
+                    if (gameLogger != null) {
+                        gameLogger.logLine("🟢 [MINIGAME] " + killer.getName()
+                                + " matou o Killer mas não está num clã para receber os pontos.");
+                    }
+                }
+            }
+            endKillTheKiller(true);
+        }
+    }
+
+    private String formatTime(int seconds) {
+        long m = seconds / 60;
+        long s = seconds % 60;
+        return String.format("%02d:%02d", m, s);
+    }
+
+    public void addPlacedBlock(Location location) {
+        placedBlocks.add(location);
+    }
+
+    public void removePlacedBlock(Location location) {
+        placedBlocks.remove(location);
+    }
+
+    public boolean isPlacedBlock(Location location) {
+        return placedBlocks.contains(location);
+    }
+
+    private static String resolvePlayerIp(@NotNull Player player) {
+        if (player.getAddress() == null || player.getAddress().getAddress() == null) {
+            return null;
+        }
+        return player.getAddress().getAddress().getHostAddress();
+    }
+
 }

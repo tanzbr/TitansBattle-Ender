@@ -24,6 +24,8 @@
 package me.roinujnosde.titansbattle.types;
 
 import me.roinujnosde.titansbattle.managers.GroupManager;
+import me.roinujnosde.titansbattle.util.MessageUtil;
+import net.kyori.adventure.text.Component;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -91,7 +93,13 @@ public class Warrior {
     }
 
     public void sendMessage(@Nullable String message) {
-        if (message == null) return;
+        if (message == null) {
+            return;
+        }
+        sendMessage(MessageUtil.parse(message));
+    }
+
+    public void sendMessage(@NotNull Component message) {
         Player player = toOnlinePlayer();
         if (player != null) {
             player.sendMessage(message);

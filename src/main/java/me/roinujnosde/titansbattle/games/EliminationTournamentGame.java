@@ -4,6 +4,7 @@ import me.roinujnosde.titansbattle.TitansBattle;
 import me.roinujnosde.titansbattle.events.GroupWinEvent;
 import me.roinujnosde.titansbattle.events.PlayerWinEvent;
 import me.roinujnosde.titansbattle.exceptions.CommandNotSupportedException;
+import me.roinujnosde.titansbattle.league.LeaguePointsBridge;
 import me.roinujnosde.titansbattle.types.*;
 import me.roinujnosde.titansbattle.utils.Helper;
 import me.roinujnosde.titansbattle.utils.SoundUtils;
@@ -92,6 +93,9 @@ public class EliminationTournamentGame extends Game {
 
     @Override
     protected void processRemainingPlayers(@NotNull Warrior warrior) {
+        if (cancelled) {
+            return;
+        }
         Player player = warrior.toOnlinePlayer();
         if (player != null) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> player.spigot().respawn(), 1L);
@@ -386,7 +390,7 @@ public class EliminationTournamentGame extends Game {
     }
 
     @Override
-    protected void processWinners() {
+    protected void processWinners(boolean awardAllPrizes) {
         Winners todayWinners = databaseManager.getTodaysWinners();
 
         Group firstGroup = getAnyGroup(firstPlaceWinners);
@@ -422,6 +426,38 @@ public class EliminationTournamentGame extends Game {
         discordAnnounce("discord_who_won_tournament", getWinnerName(firstPlaceWinners),
                 getWinnerName(secondPlaceWinners), getWinnerName(thirdPlaceWinners));
         firstPlaceWinners.forEach(warrior -> warrior.increaseVictories(getConfig().getName()));
+        
+        // Award kill points to all participants who got kills (only if awarding all prizes or just kill points)
+        if (awardAllPrizes) {
+            GameConfiguration config = getConfig();
+            int killPoints = config.getLeaguePointsKill();
+            String eventName = getEventNameForLeague();
+            String game = config.getName();
+            String date = LeaguePointsBridge.leagueDate();
+            LeaguePointsBridge bridge = plugin.getLeaguePointsBridge();
+            if (killPoints > 0) {
+                for (Map.Entry<Warrior, Integer> entry : getKillsCount().entrySet()) {
+                    Warrior killerWarrior = entry.getKey();
+                    int kills = entry.getValue();
+                    if (kills > 0) {
+                        Group killerGroup = getGroup(killerWarrior);
+                        if (killerGroup != null) {
+                            int totalPoints = killPoints * kills;
+                            String reason = "Kills (" + kills + "x) - " + eventName;
+                            if (killerGroup instanceof SelectedClanGroup selected) {
+                                var ref = selected.getRemoteClanRef();
+                                bridge.award(ref, totalPoints, reason,
+                                        LeaguePointsBridge.killKey(game, date, ref.getGroupId(), ref.getClanId(),
+                                                killerWarrior.getUniqueId(), LeaguePointsBridge.BATCH_KILL_VICTIM));
+                            } else {
+                                plugin.getLogger().warning(
+                                        "Skipping league points for non-selected-clan group: " + killerGroup.getName());
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Override
