@@ -3,6 +3,7 @@ package me.roinujnosde.titansbattle.hooks.discord;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import org.jetbrains.annotations.NotNull;
 import org.bukkit.Bukkit;
@@ -32,7 +33,7 @@ public class DiscordBot extends ListenerAdapter {
             jda = JDABuilder.createDefault(
                     TitansBattle.getInstance().getConfig().getString("discord_bot_token")
                     )
-                    .setEnabledIntents(EnumSet.allOf(GatewayIntent.class))
+                    .setEnabledIntents(EnumSet.allOf(GatewayIntent.class).stream().filter(intent -> intent != GatewayIntent.GUILD_PRESENCES).collect(Collectors.toSet()))
                     .build();
 
             jda.awaitReady();

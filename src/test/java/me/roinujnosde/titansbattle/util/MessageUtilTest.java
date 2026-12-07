@@ -56,4 +56,25 @@ class MessageUtilTest {
         assertTrue(legacy.contains("GLADIADOR"));
         assertTrue(legacy.contains("§"));
     }
+
+    @Test
+    void mixedLegacyAndMiniMessageTagsAreParsed() {
+        String text = "§8»§r §7Clãs participando:§r §b(12)§r §8- XZX, "
+                + "<b><gradient:#660101:#4D0000><b>HWL</b></gradient></b>, HAWE";
+
+        Component component = MessageUtil.parse(text);
+
+        assertTrue(MessageUtil.toPlain(component).contains("HWL"));
+        assertTrue(MessageUtil.toPlain(component).contains("Clãs participando"));
+    }
+
+    @Test
+    void mixedAmpersandLegacyAndMiniMessageTagsAreParsed() {
+        String text = "&8» &7Clãs: &b(12) &8- Alpha, <red><bold>Beta</bold></red>";
+
+        Component component = MessageUtil.parse(text);
+
+        assertTrue(MessageUtil.toPlain(component).contains("Beta"));
+        assertTrue(MessageUtil.toPlain(component).contains("Alpha"));
+    }
 }

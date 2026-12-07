@@ -3,6 +3,9 @@ package me.roinujnosde.titansbattle.listeners;
 import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.BaseGameConfiguration;
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.clans.ClanJoinContinuationService;
+import me.roinujnosde.titansbattle.clans.ClanSelectMenu;
+import me.roinujnosde.titansbattle.clans.ClanTagConflictChecker;
 import me.roinujnosde.titansbattle.events.PlayerJoinGameEvent;
 import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Group;
@@ -50,6 +53,24 @@ public class JoinGameListener extends TBListener {
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
+    public void duplicateClanTag(PlayerJoinGameEvent event) {
+        BaseGame game = event.getGame();
+        BaseGameConfiguration config = game.getConfig();
+        Warrior warrior = event.getWarrior();
+
+        if (!config.isGroupMode()) {
+            return;
+        }
+        Group currentGroup = warrior.getGroup();
+        if (currentGroup == null) {
+            return;
+        }
+        if (ClanTagConflictChecker.hasConflictingTag(currentGroup, game.getGroupParticipants().keySet())) {
+            cancelWithMessage(event, "duplicate-clan-tag", currentGroup.getUniqueName());
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void maximumGroups(PlayerJoinGameEvent event) {
         BaseGame game = event.getGame();
         BaseGameConfiguration config = game.getConfig();
@@ -81,7 +102,24 @@ public class JoinGameListener extends TBListener {
     public void groupMode(PlayerJoinGameEvent event) {
         if (event.getGame().getConfig().isGroupMode() && event.getWarrior().getGroup() == null) {
             cancelWithMessage(event, "not_in_a_group");
+            openClanSelectForPendingJoin(event);
         }
+    }
+
+    private void openClanSelectForPendingJoin(@NotNull PlayerJoinGameEvent event) {
+        Player player = event.getPlayer();
+        ClanSelectMenu menu = plugin.getClanSelectMenu();
+        if (menu == null) {
+            return;
+        }
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            player.closeInventory();
+            ClanJoinContinuationService.schedule(player.getUniqueId(), event.getGame());
+            menu.open(player);
+        });
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)

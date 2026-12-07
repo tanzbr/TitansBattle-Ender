@@ -25,6 +25,7 @@ package me.roinujnosde.titansbattle.listeners;
 
 import me.roinujnosde.titansbattle.BaseGame;
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.clans.ClanJoinContinuationService;
 import me.roinujnosde.titansbattle.types.Warrior;
 import me.roinujnosde.titansbattle.utils.Helper;
 import me.roinujnosde.titansbattle.utils.MessageUtils;
@@ -47,6 +48,7 @@ public class PlayerQuitListener extends TBListener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        ClanJoinContinuationService.clear(player.getUniqueId());
         Warrior warrior = plugin.getDatabaseManager().getWarrior(player);
         BaseGame game = plugin.getBaseGameFrom(player);
         if (game != null) {

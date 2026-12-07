@@ -27,4 +27,10 @@ class ClanSelectMenuTest {
         assertTrue(displayName.contains("Survival"));
         assertTrue(displayName.contains("sv"));
     }
+
+    @Test
+    void buildPlainLabelFormatsInstanceAndTagWithoutColors() {
+        RemoteClanRef ref = new RemoteClanRef("oneblock", 59L, "ob", "&cob", "OneBlock Clan", "OneBlock");
+        assertEquals("[OneBlock] ob", ClanSelectMenu.buildPlainLabel(ref));
+    }
 }

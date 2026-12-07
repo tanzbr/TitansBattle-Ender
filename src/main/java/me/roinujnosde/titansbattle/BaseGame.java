@@ -8,6 +8,8 @@ import me.roinujnosde.titansbattle.managers.CommandManager;
 import me.roinujnosde.titansbattle.managers.GameManager;
 import me.roinujnosde.titansbattle.managers.GroupManager;
 import me.roinujnosde.titansbattle.managers.ClanLockManager;
+import me.roinujnosde.titansbattle.clans.ClanLockDisplayResolver;
+import me.roinujnosde.titansbattle.clans.ClanSelectMenu;
 import me.roinujnosde.titansbattle.league.LeaguePointsBridge;
 import me.roinujnosde.titansbattle.types.GameConfiguration;
 import me.roinujnosde.titansbattle.types.Group;
@@ -217,7 +219,8 @@ public abstract class BaseGame {
             if (joinedGroup != null) {
                 ClanLockManager clm = plugin.getDatabaseManager().getClanLockManager();
                 if (clm != null) {
-                    clm.recordParticipation(warrior.getUniqueId(), joinedGroup.getId());
+                    clm.recordParticipation(warrior.getUniqueId(), joinedGroup.getId(),
+                            ClanSelectMenu.buildPlainLabel(joinedGroup), resolvePlayerIp(player));
                 }
             }
         }
@@ -638,10 +641,14 @@ public abstract class BaseGame {
             Group currentGroup = warrior.getGroup();
             if (currentGroup != null) {
                 ClanLockManager clm = plugin.getDatabaseManager().getClanLockManager();
-                if (clm != null && clm.isBlocked(warrior.getUniqueId(), currentGroup.getId())) {
-                    long hoursLeft = clm.getHoursRemaining(warrior.getUniqueId(), currentGroup.getId());
-                    String lastClan = clm.getLastClanId(warrior.getUniqueId());
-                    warrior.sendMessage(plugin.getLang("clan-lock-blocked", lastClan, hoursLeft));
+                String playerIp = resolvePlayerIp(player);
+                if (clm != null && clm.isBlocked(warrior.getUniqueId(), currentGroup.getId(), playerIp)) {
+                    long hoursLeft = clm.getHoursRemaining(warrior.getUniqueId(), currentGroup.getId(), playerIp);
+                    String lastClanId = clm.getLastClanId(warrior.getUniqueId(), playerIp, currentGroup.getId());
+                    String lastClanDisplay = ClanLockDisplayResolver.resolve(plugin,
+                            clm.getLastClanDisplay(warrior.getUniqueId(), playerIp, currentGroup.getId()),
+                            lastClanId);
+                    warrior.sendMessage(plugin.getLang("clan-lock-blocked", lastClanDisplay, hoursLeft));
                     return false;
                 }
             }
@@ -1260,6 +1267,13 @@ public abstract class BaseGame {
 
     public boolean isPlacedBlock(Location location) {
         return placedBlocks.contains(location);
+    }
+
+    private static String resolvePlayerIp(@NotNull Player player) {
+        if (player.getAddress() == null || player.getAddress().getAddress() == null) {
+            return null;
+        }
+        return player.getAddress().getAddress().getHostAddress();
     }
 
 }

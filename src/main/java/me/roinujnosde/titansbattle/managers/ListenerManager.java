@@ -10,16 +10,17 @@ import java.util.Set;
 public class ListenerManager {
 
     private final TitansBattle plugin;
-    private final Set<TBListener> registered = new HashSet<>();
+    private final Set<TBListener> permanentListeners = new HashSet<>();
+    private final Set<TBListener> battleListeners = new HashSet<>();
 
     public ListenerManager(TitansBattle plugin) {
         this.plugin = plugin;
     }
 
     public void registerGeneralListeners() {
-        registerListener(new PlayerQuitListener(plugin), true);
-        registerListener(new PlayerJoinListener(plugin), true);
-        registerListener(new ItemsProtectionListener(plugin), true);
+        registerPermanentListener(new PlayerQuitListener(plugin));
+        registerPermanentListener(new PlayerJoinListener(plugin));
+        registerPermanentListener(new ItemsProtectionListener(plugin));
         registerClanListenersIfAbsent();
     }
 
@@ -27,19 +28,19 @@ public class ListenerManager {
         if (plugin.getClanSelectMenu() == null) {
             return;
         }
-        registerListenerIfAbsent(new ClanSelectMenuListener(plugin));
-        registerListenerIfAbsent(new SelectedClanChatListener(plugin));
+        registerPermanentListenerIfAbsent(new ClanSelectMenuListener(plugin));
+        registerPermanentListenerIfAbsent(new SelectedClanChatListener(plugin));
     }
 
     public void registerBattleListeners() {
-        registerListener(new PlayerRespawnListener(plugin));
-        registerListener(new PlayerCommandPreprocessListener(plugin));
-        registerListener(new PlayerDeathListener(plugin));
-        registerListener(new EntityDamageListener(plugin));
+        registerBattleListener(new PlayerRespawnListener(plugin));
+        registerBattleListener(new PlayerCommandPreprocessListener(plugin));
+        registerBattleListener(new PlayerDeathListener(plugin));
+        registerBattleListener(new EntityDamageListener(plugin));
         // Disable teleport listener for now
-        // registerListener(new PlayerTeleportListener(plugin));
-        registerListener(new BlockUpdateListener(plugin));
-        registerListener(new JoinGameListener(plugin));
+        // registerBattleListener(new PlayerTeleportListener(plugin));
+        registerBattleListener(new BlockUpdateListener(plugin));
+        registerBattleListener(new JoinGameListener(plugin));
         plugin.getLogger().info("Registering battle listeners...");
     }
 
@@ -50,42 +51,38 @@ public class ListenerManager {
         if (!plugin.getChallengeManager().getChallenges().isEmpty()) {
             return;
         }
-        for (TBListener listener : registered) {
+        for (TBListener listener : battleListeners) {
             HandlerList.unregisterAll(listener);
         }
-        registered.clear();
+        battleListeners.clear();
         plugin.getLogger().info("Unregistering battle listeners...");
     }
 
     public void registerPermanentListener(TBListener listener) {
-        registerListener(listener, true);
-    }
-
-    private void registerListener(TBListener listener, boolean permanent) {
-        if (permanent || add(listener)) {
+        if (addIfAbsent(permanentListeners, listener)) {
             plugin.getServer().getPluginManager().registerEvents(listener, plugin);
             plugin.debug(String.format("Registering %s", listener.getClass().getName()));
         }
     }
 
-    private void registerListenerIfAbsent(TBListener listener) {
-        if (add(listener)) {
+    private void registerPermanentListenerIfAbsent(TBListener listener) {
+        registerPermanentListener(listener);
+    }
+
+    private void registerBattleListener(TBListener listener) {
+        if (addIfAbsent(battleListeners, listener)) {
             plugin.getServer().getPluginManager().registerEvents(listener, plugin);
             plugin.debug(String.format("Registering %s", listener.getClass().getName()));
         }
     }
 
-    private void registerListener(TBListener listener) {
-        registerListener(listener, false);
-    }
-
-    private boolean add(TBListener listener) {
-        for (TBListener rl : registered) {
-            if (rl.getClass().equals(listener.getClass())) {
+    private boolean addIfAbsent(Set<TBListener> listeners, TBListener listener) {
+        for (TBListener existing : listeners) {
+            if (existing.getClass().equals(listener.getClass())) {
                 return false;
             }
         }
-        registered.add(listener);
+        listeners.add(listener);
         return true;
     }
 }

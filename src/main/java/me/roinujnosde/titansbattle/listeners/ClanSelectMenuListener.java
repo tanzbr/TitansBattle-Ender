@@ -1,6 +1,7 @@
 package me.roinujnosde.titansbattle.listeners;
 
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.clans.ClanJoinContinuationService;
 import me.roinujnosde.titansbattle.clans.ClanSelectMenu;
 import me.roinujnosde.titansbattle.clans.RemoteClanRef;
 import org.bukkit.entity.Player;
@@ -41,6 +42,7 @@ public final class ClanSelectMenuListener extends TBListener {
         menu.getStore().set(player.getUniqueId(), ref);
         player.closeInventory();
         player.sendMessage(plugin.getLangComponent("clan-select-selected", ref.getName(), ref.getTag()));
+        ClanJoinContinuationService.tryCompleteJoin(plugin, player);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

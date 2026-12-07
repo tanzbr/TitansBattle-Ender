@@ -10,6 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 final class ClanInstanceQuery {
@@ -20,6 +21,12 @@ final class ClanInstanceQuery {
     static @NotNull String jdbcUrl(@NotNull ClanInstanceDefinition def) {
         return "jdbc:mysql://" + def.getHost() + ":" + def.getPort() + "/" + def.getDatabase()
                + "?useSSL=false&allowPublicKeyRetrieval=true";
+    }
+
+    static @NotNull String findByClanIdSql(@NotNull String tablePrefix) {
+        return "SELECT c.id, c.tag, c.color_tag, c.name"
+               + " FROM `" + tablePrefix + "clans` c"
+               + " WHERE c.id = ?";
     }
 
     static @NotNull String sql(@NotNull String tablePrefix, boolean filterByClanId) {
@@ -37,6 +44,21 @@ final class ClanInstanceQuery {
 
     static @NotNull String uuidWithoutDashes(@NotNull UUID playerUuid) {
         return playerUuid.toString().replace("-", "");
+    }
+
+    static @NotNull Optional<RemoteClanRef> findByClanId(@NotNull ClanInstanceDefinition def,
+                                                         long clanId) throws SQLException {
+        String url = jdbcUrl(def);
+        try (Connection connection = DriverManager.getConnection(url, def.getUsername(), def.getPassword());
+             PreparedStatement statement = connection.prepareStatement(findByClanIdSql(def.getTablePrefix()))) {
+            statement.setLong(1, clanId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (resultSet.next()) {
+                    return Optional.of(mapRow(resultSet, def));
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     static @NotNull List<RemoteClanRef> query(@NotNull ClanInstanceDefinition def,

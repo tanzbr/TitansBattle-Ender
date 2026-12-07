@@ -1,6 +1,8 @@
 package me.roinujnosde.titansbattle.clans;
 
 import me.roinujnosde.titansbattle.TitansBattle;
+import me.roinujnosde.titansbattle.types.Group;
+import me.roinujnosde.titansbattle.types.SelectedClanGroup;
 import me.roinujnosde.titansbattle.util.MessageUtil;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -49,10 +51,26 @@ public final class ClanSelectMenu {
         return slots;
     }
 
+    public static @NotNull String buildPlainLabel(@NotNull RemoteClanRef ref) {
+        String tag = stripTag(ref);
+        return "[" + ref.getInstanceDisplayName() + "] " + tag;
+    }
+
+    public static @NotNull String buildPlainLabel(@NotNull Group group) {
+        if (group instanceof SelectedClanGroup selectedClanGroup) {
+            return buildPlainLabel(selectedClanGroup.getRemoteClanRef());
+        }
+        return group.getUniqueName();
+    }
+
     public static @NotNull String buildDisplayName(@NotNull RemoteClanRef ref) {
-        String tag = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', ref.getColorTag()));
+        String tag = stripTag(ref);
         return ChatColor.translateAlternateColorCodes('&',
                 "&a[" + ref.getInstanceDisplayName() + "] &f" + tag);
+    }
+
+    private static @NotNull String stripTag(@NotNull RemoteClanRef ref) {
+        return ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', ref.getColorTag()));
     }
 
     public void open(@NotNull Player player) {
@@ -87,6 +105,7 @@ public final class ClanSelectMenu {
                 store.set(player.getUniqueId(), clan);
                 player.sendMessage(plugin.getLangComponent("clan-select-selected", clan.getName(), clan.getTag()));
             }
+            ClanJoinContinuationService.tryCompleteJoin(plugin, player);
             return;
         }
         Optional<RemoteClanRef> selected = store.getValidated(player.getUniqueId());

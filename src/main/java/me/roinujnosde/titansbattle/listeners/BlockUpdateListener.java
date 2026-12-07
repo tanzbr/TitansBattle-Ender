@@ -19,6 +19,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.jetbrains.annotations.NotNull;
 
 public class BlockUpdateListener extends TBListener {
@@ -84,12 +85,17 @@ public class BlockUpdateListener extends TBListener {
         }
 
         Warrior warrior = plugin.getDatabaseManager().getWarrior(player);
-        if (!game.isInBattle(warrior)) {
+        if (!canPlaceBlocks(game, warrior)) {
             event.setCancelled(true);
             return;
         }
 
         if (!game.getConfig().isAllowBlockPlace()) {
+            event.setCancelled(true);
+            return;
+        }
+
+        if (isPreparationWithBuildEnabled(game, warrior) && isWaterOrLava(event.getBlock().getType())) {
             event.setCancelled(true);
             return;
         }
@@ -106,6 +112,24 @@ public class BlockUpdateListener extends TBListener {
                     }
                 }, 1200L); // 1 minute
             }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onBucketEmpty(PlayerBucketEmptyEvent event) {
+        Player player = event.getPlayer();
+        BaseGame game = plugin.getBaseGameFrom(player);
+        if (game == null) {
+            return;
+        }
+
+        Warrior warrior = plugin.getDatabaseManager().getWarrior(player);
+        if (!isPreparationWithBuildEnabled(game, warrior)) {
+            return;
+        }
+
+        if (isWaterOrLavaBucket(event.getBucket())) {
+            event.setCancelled(true);
         }
     }
 
@@ -169,6 +193,28 @@ public class BlockUpdateListener extends TBListener {
 
     private boolean isProtectedCageBlock(@NotNull BaseGame game, @NotNull Location location) {
         return game instanceof FreeForAllGame && ((FreeForAllGame) game).isProtectedCageBlock(location);
+    }
+
+    private boolean canPlaceBlocks(@NotNull BaseGame game, @NotNull Warrior warrior) {
+        if (game.isInBattle(warrior)) {
+            return true;
+        }
+        return isPreparationWithBuildEnabled(game, warrior);
+    }
+
+    private boolean isPreparationWithBuildEnabled(@NotNull BaseGame game, @NotNull Warrior warrior) {
+        return !game.isLobby()
+                && !game.isBattle()
+                && game.isParticipant(warrior)
+                && Boolean.TRUE.equals(game.getConfig().isAllowBlockPlace());
+    }
+
+    private boolean isWaterOrLava(@NotNull Material material) {
+        return material == Material.WATER || material == Material.LAVA;
+    }
+
+    private boolean isWaterOrLavaBucket(@NotNull Material material) {
+        return material == Material.WATER_BUCKET || material == Material.LAVA_BUCKET;
     }
 
 }
