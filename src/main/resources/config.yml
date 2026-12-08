@@ -156,9 +156,6 @@ clan-instances:
   #     username: titansbattle_ro
   #     password: ""
 
-#When true, clan-switch lock also applies per IP address (72h window).
-clan-lock-by-ip: true
-
 #Data used by the plugin, don't edit it.
 data:
     respawn: []

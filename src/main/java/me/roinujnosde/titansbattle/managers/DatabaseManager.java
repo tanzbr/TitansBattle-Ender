@@ -73,7 +73,6 @@ public class DatabaseManager {
     private final Map<UUID, Warrior> warriors = new HashMap<>();
     private final List<Winners> winners = new ArrayList<>();
 
-    private ClanLockManager clanLockManager;
     private SelectedClanStore selectedClanStore;
 
     private enum CountType {
@@ -136,10 +135,6 @@ public class DatabaseManager {
             plugin.debug("Error while creating the tables: " + ex.getMessage(), false);
         }
 
-        // Setup clan lock history table
-        clanLockManager = new ClanLockManager(plugin, this);
-        clanLockManager.setup();
-
         selectedClanStore = new SelectedClanStore(new JdbcSelectedClanRepository(plugin, this), null);
         selectedClanStore.setup();
     }
@@ -165,10 +160,6 @@ public class DatabaseManager {
             start();
         }
         return connection;
-    }
-
-    public ClanLockManager getClanLockManager() {
-        return clanLockManager;
     }
 
     public SelectedClanStore getSelectedClanStore() {
