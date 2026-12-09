@@ -30,7 +30,6 @@ permissions:
       titansbattle.kick: true
       titansbattle.addplayer: true
       titansbattle.setwinner: true
-      titansbattle.clearclanhistory: true
       titansbattle.clansync: true
   titansbattle.player:
     description: "Gives access to player commands"
@@ -90,9 +89,6 @@ permissions:
     default: false
   titansbattle.setwinner:
     default: false
-  titansbattle.clearclanhistory:
-    description: "Allows clearing a player's clan history (removes clan-switch lock)"
-    default: op
   titansbattle.clan:
     description: "Opens the clan selection menu"
     default: false

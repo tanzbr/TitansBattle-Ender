@@ -18,7 +18,6 @@ import me.roinujnosde.titansbattle.dao.ConfigurationDao;
 import me.roinujnosde.titansbattle.exceptions.CommandNotSupportedException;
 import me.roinujnosde.titansbattle.games.FreeForAllGame;
 import me.roinujnosde.titansbattle.games.Game;
-import me.roinujnosde.titansbattle.managers.ClanLockManager;
 import me.roinujnosde.titansbattle.managers.ConfigManager;
 import me.roinujnosde.titansbattle.managers.DatabaseManager;
 import me.roinujnosde.titansbattle.managers.GameManager;
@@ -588,20 +587,6 @@ public class TBCommands extends BaseCommand {
                 sender.sendMessage(plugin.getLang("clan-sync-result-none"));
                 break;
         }
-    }
-
-    @Subcommand("clearclanhistory|cch")
-    @CommandPermission("titansbattle.clearclanhistory")
-    @CommandCompletion("@players")
-    @Description("{@@command.description.clearclanhistory}")
-    public void clearClanHistory(CommandSender sender, OnlinePlayer target) {
-        ClanLockManager clm = databaseManager.getClanLockManager();
-        if (clm == null) {
-            sender.sendMessage(plugin.getLang("clan-lock-unavailable"));
-            return;
-        }
-        clm.clearHistory(target.getPlayer().getUniqueId());
-        sender.sendMessage(plugin.getLang("clan-lock-cleared", target.getPlayer().getName()));
     }
 
 }
